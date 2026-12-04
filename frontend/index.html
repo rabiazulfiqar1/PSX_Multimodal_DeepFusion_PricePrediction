@@ -9,46 +9,28 @@
         href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
     <style>
         :root {
-            --page: #f4f3ee;
-            --surface: #fcfcfb;
-            --surface-2: #f0efea;
-            --line: rgba(11, 11, 11, .09);
-            --ink: #0b0b0b;
-            --ink-2: #52514e;
-            --muted: #7a7974;
-            --brand: #1d4535;
-            --brand-2: #2c6b52;
-            --model: #2c6b52;
-            --base: #8b8a85;
-            --cmp: #eda100;
-            --fc: #2a78d6;
-            --up: #006300;
-            --down: #c23a3a;
-            --shadow: 0 1px 2px rgba(20, 20, 15, .04), 0 4px 16px rgba(20, 20, 15, .04);
+            --page: #f5f4ef;
+            --surface: #fff;
+            --surface-2: #f1f2ee;
+            --line: rgba(28, 57, 43, .1);
+            --ink: #17241d;
+            --ink-2: #52625a;
+            --muted: #7e8982;
+            --brand: #1b4435;
+            --brand-2: #2e7155;
+            --model: #2f7c5e;
+            --base: #9aa49f;
+            --cmp: #d9a441;
+            --fc: #477fa6;
+            --up: #247a4a;
+            --down: #b84848;
+            --selected-bg: #e8f1eb;
+            --selected-ink: #214a37;
+            --shadow: 0 2px 6px rgba(30, 55, 42, .04), 0 12px 30px rgba(30, 55, 42, .06);
             color-scheme: light;
             box-sizing: border-box;
             padding-top: env(safe-area-inset-top, 0px);
             padding-bottom: env(safe-area-inset-bottom, 0px)
-        }
-
-        @media (prefers-color-scheme:dark) {
-            :root:not([data-theme="light"]) {
-                --page: #101713;
-                --surface: #17201b;
-                --surface-2: #202b25;
-                --line: rgba(255, 255, 255, .1);
-                --ink: #eef2ef;
-                --ink-2: #b5beb8;
-                --muted: #8a948d;
-                --brand: #14281f;
-                --model: #5fc09a;
-                --base: #8b9690;
-                --cmp: #f0b429;
-                --fc: #5aa2f0;
-                --up: #5fc09a;
-                --down: #ef7b78;
-                color-scheme: dark
-            }
         }
 
         :root[data-theme="dark"] {
@@ -66,6 +48,8 @@
             --fc: #5aa2f0;
             --up: #5fc09a;
             --down: #ef7b78;
+            --selected-bg: #254335;
+            --selected-ink: #cce9d7;
             color-scheme: dark
         }
 
@@ -98,8 +82,9 @@
         .topbar {
             display: flex;
             align-items: center;
-            gap: 16px;
-            padding: 14px 28px;
+            gap: 18px;
+            padding: 18px 32px;
+            min-height: 78px;
             background: var(--brand);
             color: #fff;
             flex-wrap: wrap
@@ -115,15 +100,15 @@
         .mark {
             display: grid;
             place-items: center;
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
             background: #e9f3ee;
             color: #1d4535
         }
 
         .bn {
-            font-size: 17px;
+            font-size: 18px;
             font-weight: 800;
             letter-spacing: -.01em
         }
@@ -159,25 +144,25 @@
         }
 
         .main {
-            max-width: 1480px;
+            max-width: 1440px;
             margin: 0 auto;
-            padding: 20px 28px 32px;
+            padding: 26px 32px 40px;
             display: flex;
             flex-direction: column;
-            gap: 16px
+            gap: 20px
         }
 
         .card {
             background: var(--surface);
             border: 1px solid var(--line);
-            border-radius: 12px;
+            border-radius: 16px;
             box-shadow: var(--shadow);
-            padding: 16px 18px;
+            padding: 20px 22px;
             height: 100%
         }
 
         .ct {
-            font-size: 15px;
+            font-size: 16px;
             font-weight: 700
         }
 
@@ -212,10 +197,54 @@
 
         .filters {
             display: flex;
-            gap: 24px;
+            gap: 28px;
             align-items: flex-end;
             flex-wrap: wrap;
-            padding: 12px 18px 14px
+            padding: 20px 24px
+        }
+
+        .tabs {
+            display: flex;
+            gap: 6px;
+            width: 100%;
+            padding: 6px;
+            overflow-x: auto;
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            background: var(--surface);
+            box-shadow: var(--shadow)
+        }
+
+        .navtab {
+            flex: 1 0 auto;
+            padding: 10px 18px;
+            border: 0;
+            border-radius: 10px;
+            background: transparent;
+            color: var(--ink-2);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap
+        }
+
+        .navtab:hover:not([aria-selected="true"]) {
+            background: var(--surface-2);
+            color: var(--ink)
+        }
+
+        .navtab[aria-selected="true"] {
+            background: var(--brand);
+            color: #fff;
+            box-shadow: 0 2px 5px rgba(27, 68, 53, .2)
+        }
+
+        .tab-panel {
+            min-width: 0
+        }
+
+        .tab-panel[hidden] {
+            display: none !important
         }
 
         select {
@@ -232,7 +261,8 @@
         .seg {
             display: inline-flex;
             background: var(--surface-2);
-            border-radius: 8px;
+            border: 1px solid var(--line);
+            border-radius: 10px;
             padding: 3px;
             gap: 2px;
             flex-wrap: wrap
@@ -242,7 +272,7 @@
             border: 0;
             background: none;
             padding: 6px 12px;
-            border-radius: 6px;
+            border-radius: 8px;
             font-size: 13px;
             font-weight: 500;
             color: var(--ink-2);
@@ -271,7 +301,7 @@
             gap: 14px;
             height: 36px;
             padding: 0 14px;
-            border-radius: 8px;
+            border-radius: 10px;
             background: var(--surface-2);
             font-size: 13px;
             color: var(--ink-2);
@@ -313,9 +343,9 @@
         }
 
         .kv {
-            font-size: 24px;
+            font-size: 26px;
             font-weight: 700;
-            letter-spacing: -.01em;
+            letter-spacing: -.025em;
             line-height: 1.25;
             margin-top: 4px
         }
@@ -338,7 +368,7 @@
         .grid {
             display: grid;
             grid-template-columns: repeat(12, minmax(0, 1fr));
-            gap: 16px
+            gap: 18px
         }
 
         .s8 {
@@ -366,17 +396,17 @@
         .chip {
             border: 1px solid var(--line);
             background: var(--surface);
-            border-radius: 6px;
-            padding: 3px 10px;
+            border-radius: 999px;
+            padding: 5px 12px;
             font-size: 12px;
             cursor: pointer;
             font-variant-numeric: tabular-nums
         }
 
         .chip[aria-pressed="true"] {
-            background: #fdf1d3;
-            border-color: var(--cmp);
-            color: #6b4a00
+            background: var(--selected-bg);
+            border-color: var(--brand-2);
+            color: var(--selected-ink)
         }
 
         .side {
@@ -663,6 +693,11 @@
                 grid-template-columns: 1fr
             }
 
+            .navtab {
+                padding: 9px 12px;
+                font-size: 13px
+            }
+
             select {
                 width: 100%
             }
@@ -710,157 +745,208 @@
                         class="f"><b>Horizon</b> 1 trading day</span></div>
             </div>
         </div>
-        <div class="kpis" id="kpis"></div>
-        <div class="grid">
-            <div class="s8">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Predicted vs actual close<span class="tag">demo series</span></div>
-                        <div class="ch">Rs per share, next-day close</div>
+        <nav class="tabs" role="tablist" aria-label="Dashboard sections">
+            <button class="navtab" id="tab-overview" type="button" role="tab" aria-selected="true"
+                aria-controls="panel-overview" tabindex="0">Overview</button>
+            <button class="navtab" id="tab-evaluation" type="button" role="tab" aria-selected="false"
+                aria-controls="panel-evaluation" tabindex="-1">Model evaluation</button>
+            <button class="navtab" id="tab-market" type="button" role="tab" aria-selected="false"
+                aria-controls="panel-market" tabindex="-1">Market &amp; insights</button>
+            <button class="navtab" id="tab-data" type="button" role="tab" aria-selected="false"
+                aria-controls="panel-data" tabindex="-1">Data explorer</button>
+        </nav>
+        <section class="tab-panel" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+            <div class="kpis" id="kpis"></div>
+            <div class="grid">
+                <div class="s8">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Predicted vs actual close<span class="tag">demo series</span></div>
+                            <div class="ch">Rs per share, next-day close</div>
+                        </div>
+                        <div id="chart"></div>
+                        <div class="leg"><span><i style="background:var(--ink)"></i>Actual</span><span><i
+                                    style="background:var(--model)"></i>Model</span><span><i
+                                    style="background:var(--base)"></i>Repeat yesterday</span></div>
                     </div>
-                    <div id="chart"></div>
-                    <div class="leg"><span><i style="background:var(--ink)"></i>Actual</span><span><i
-                                style="background:var(--model)"></i>Model</span><span><i
-                                style="background:var(--base)"></i>Repeat yesterday</span></div>
                 </div>
-            </div>
-            <div class="s4">
-                <div class="card side">
-                    <div>
-                        <div class="fl">Horizon</div>
-                        <div class="seg"><button aria-pressed="true">1 day</button><button disabled>5
-                                days</button><button disabled>10 days</button></div>
-                        <div class="fh">Only next-day predictions are shown here. Multi-horizon runs are price-only
-                            experiments.</div>
-                    </div>
-                    <div>
-                        <div class="fl">Chart window</div>
-                        <div class="chips" id="win"></div>
-                        <div class="fh">Filters the chart only. Metrics always cover the full test period.</div>
-                    </div>
-                    <button class="reset" id="reset">Reset view</button>
-                    <p class="callout"><b>Honest takeaway:</b> no input combination beat “repeat yesterday”. Price-only
-                        came closest, so this is the baseline to improve in FYP-II.</p>
-                </div>
-            </div>
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Change in walk-forward RMSE vs repeat yesterday</div>
-                        <div class="ch">Rs · left is better, right is worse</div>
-                    </div>
-                    <div id="dv"></div>
-                </div>
-            </div>
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">How the walk-forward did</div>
-                        <div class="ch" id="wfh"></div>
-                    </div>
-                    <div class="stats" id="ws"></div>
-                    <div id="wf"></div>
-                    <div class="leg"><span><i style="background:var(--base)"></i>Learns from (sliding
-                            window)</span><span><i style="background:var(--model)"></i>Tested, one day ahead</span>
+                <div class="s4">
+                    <div class="card side">
+                        <div>
+                            <div class="fl">Horizon</div>
+                            <div class="seg"><button aria-pressed="true">1 day</button><button disabled>5
+                                    days</button><button disabled>10 days</button></div>
+                            <div class="fh">Only next-day predictions are shown here. Multi-horizon runs are price-only
+                                experiments.</div>
+                        </div>
+                        <div>
+                            <div class="fl">Chart window</div>
+                            <div class="chips" id="win"></div>
+                            <div class="fh">Filters the chart only. Metrics always cover the full test period.</div>
+                        </div>
+                        <button class="reset" id="reset">Reset view</button>
+                        <p class="callout"><b>Honest takeaway:</b> no input combination beat “repeat yesterday”.
+                            Price-only came closest, so this is the baseline to improve in FYP-II.</p>
                     </div>
                 </div>
             </div>
-            <div class="s12">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Detailed comparison</div>
-                        <div class="ch">MAPE and RMSE from our experiments · lower is better</div>
+        </section>
+        <section class="tab-panel" id="panel-evaluation" role="tabpanel" aria-labelledby="tab-evaluation" tabindex="0"
+            hidden>
+            <div class="grid">
+                <div class="s6">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Change in walk-forward RMSE vs repeat yesterday</div>
+                            <div class="ch">Rs · left is better, right is worse</div>
+                        </div>
+                        <div id="dv"></div>
                     </div>
-                    <div class="tw">
-                        <table id="tb"></table>
+                </div>
+                <div class="s6">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">How the walk-forward did</div>
+                            <div class="ch" id="wfh"></div>
+                        </div>
+                        <div class="stats" id="ws"></div>
+                        <div id="wf"></div>
+                        <div class="leg"><span><i style="background:var(--base)"></i>Learns from (sliding
+                                window)</span><span><i style="background:var(--model)"></i>Tested, one day ahead</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="s12">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Detailed comparison</div>
+                            <div class="ch">MAPE and RMSE from our experiments · lower is better</div>
+                        </div>
+                        <div class="tw">
+                            <table id="tb"></table>
+                        </div>
+                    </div>
+                </div>
+                <div class="s12">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Looking further ahead<span class="tag live">our price-only runs</span></div>
+                            <div class="ch">MAPE by horizon, walk-forward</div>
+                        </div>
+                        <div id="hz"></div>
+                        <div class="leg"><span><i style="background:var(--base)"></i>Repeat yesterday</span><span><i
+                                    style="background:var(--model)"></i>MLP</span><span><i
+                                    style="background:var(--cmp)"></i>LSTM</span></div>
+                        <div class="fh">Each horizon is a separate model trained to predict that many trading days
+                            ahead. Other input groups have no multi-horizon results here.</div>
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="grid">
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Looking further ahead<span class="tag live">our price-only runs</span></div>
-                        <div class="ch">MAPE by horizon, walk-forward</div>
-                    </div>
-                    <div id="hz"></div>
-                    <div class="leg"><span><i style="background:var(--base)"></i>Repeat yesterday</span><span><i
-                                style="background:var(--model)"></i>MLP</span><span><i
-                                style="background:var(--cmp)"></i>LSTM</span></div>
-                    <div class="fh">Each horizon is a separate model trained to predict that many trading days ahead.
-                        Other input groups have no multi-horizon results here.</div>
-                </div>
-            </div>
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Market data<span id="mt"></span></div>
-                        <div class="ch">Close with EMA 12 / 26, Rs</div>
-                    </div>
-                    <div id="mk"></div>
-                    <div class="leg"><span><i style="background:var(--ink)"></i>Close</span><span><i
-                                style="background:var(--model)"></i>EMA 12</span><span><i
-                                style="background:var(--cmp)"></i>EMA 26</span></div>
-                </div>
-            </div>
-            <div class="s12">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Quarterly fundamentals<span id="ft"></span></div>
-                        <div class="ch">One row per reported quarter</div>
-                    </div>
-                    <div class="tw">
-                        <table id="fu"></table>
+        </section>
+        <section class="tab-panel" id="panel-market" role="tabpanel" aria-labelledby="tab-market" tabindex="0" hidden>
+            <div class="grid">
+                <div class="s6">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Market data<span id="mt"></span></div>
+                            <div class="ch">Close with EMA 12 / 26, Rs</div>
+                        </div>
+                        <div id="mk"></div>
+                        <div class="leg"><span><i style="background:var(--ink)"></i>Close</span><span><i
+                                    style="background:var(--model)"></i>EMA 12</span><span><i
+                                    style="background:var(--cmp)"></i>EMA 26</span></div>
                     </div>
                 </div>
-            </div>
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">News sentiment<span id="nt"></span></div>
-                        <div class="ch">Daily mean FinBERT score, −1 to +1</div>
+                <div class="s12">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Quarterly fundamentals<span id="ft"></span></div>
+                            <div class="ch">One row per reported quarter</div>
+                        </div>
+                        <div class="tw">
+                            <table id="fu"></table>
+                        </div>
                     </div>
-                    <div id="ns"></div>
-                    <div class="fh">Only days with at least one article are charted.</div>
-                    <div class="ct" style="font-size:13px;margin-top:12px">Latest scored headlines</div>
-                    <div class="hl" id="hl"></div>
+                </div>
+                <div class="s6">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">News sentiment<span id="nt"></span></div>
+                            <div class="ch">Daily mean FinBERT score, −1 to +1</div>
+                        </div>
+                        <div id="ns"></div>
+                        <div class="fh">Only days with at least one article are charted.</div>
+                        <div class="ct" style="font-size:13px;margin-top:12px">Latest scored headlines</div>
+                        <div class="hl" id="hl"></div>
+                    </div>
+                </div>
+                <div class="s6">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Findings<span id="fdt"></span></div>
+                            <div class="ch">What the experiments show</div>
+                        </div>
+                        <div class="fd" id="fd"></div>
+                    </div>
                 </div>
             </div>
-            <div class="s6">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Findings<span id="fdt"></span></div>
-                        <div class="ch">What the experiments show</div>
+        </section>
+        <section class="tab-panel" id="panel-data" role="tabpanel" aria-labelledby="tab-data" tabindex="0" hidden>
+            <div class="grid">
+                <div class="s12">
+                    <div class="card">
+                        <div class="head">
+                            <div class="ct">Dataset explorer<span id="dt"></span></div>
+                            <div class="ch">Browse, filter and export the project’s source data</div>
+                        </div>
+                        <div class="fx"><label>Dataset<select id="dsel"></select></label><label>Search<input id="dq"
+                                    type="search" placeholder="Search values"></label><label>From<input id="dfrom"
+                                    type="date"></label><label>To<input id="dto" type="date"></label><button
+                                class="btn p" id="dgo">Apply filters</button><button class="btn" id="ddl">Download
+                                filtered CSV</button>
+                        </div>
+                        <div class="tw">
+                            <table id="dx"></table>
+                        </div>
+                        <div class="pg"><button class="btn" id="dprev">Previous</button><span id="dpg"></span><button
+                                class="btn" id="dnext">Next</button></div>
                     </div>
-                    <div class="fd" id="fd"></div>
                 </div>
             </div>
-            <div class="s12">
-                <div class="card">
-                    <div class="head">
-                        <div class="ct">Dataset explorer<span id="dt"></span></div>
-                        <div class="ch">Browse, filter and export the project’s source data</div>
-                    </div>
-                    <div class="fx"><label>Dataset<select id="dsel"></select></label><label>Search<input id="dq"
-                                type="search" placeholder="Search values"></label><label>From<input id="dfrom"
-                                type="date"></label><label>To<input id="dto" type="date"></label><button class="btn p"
-                            id="dgo">Apply filters</button><button class="btn" id="ddl">Download filtered CSV</button>
-                    </div>
-                    <div class="tw">
-                        <table id="dx"></table>
-                    </div>
-                    <div class="pg"><button class="btn" id="dprev">Previous</button><span id="dpg"></span><button
-                            class="btn" id="dnext">Next</button></div>
-                </div>
-            </div>
-        </div>
+        </section>
         <p class="foot" id="method">Historical evaluation of UBL, 13 Oct 2025 – 30 Jun 2026, not live or real-time.
             Metrics are from our experiments (fixed split averages 3 runs; walk-forward is 1 run). Cards tagged “sample
             data” use placeholder values until the backend is connected (set window.UBL_API_BASE); the price chart is an
             illustrative demo series.</p>
     </main>
     <script>
+        const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+        const panels = Array.from(document.querySelectorAll(".tab-panel"));
+        function activateTab(tab) {
+            tabs.forEach(item => {
+                const selected = item === tab;
+                item.setAttribute("aria-selected", String(selected));
+                item.tabIndex = selected ? 0 : -1;
+            });
+            panels.forEach(panel => {
+                panel.hidden = panel.id !== tab.getAttribute("aria-controls");
+            });
+        }
+        tabs.forEach((tab, index) => {
+            tab.addEventListener("click", () => activateTab(tab));
+            tab.addEventListener("keydown", event => {
+                let next = -1;
+                if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+                else if (event.key === "ArrowLeft") next = (index - 1 + tabs.length) % tabs.length;
+                else if (event.key === "Home") next = 0;
+                else if (event.key === "End") next = tabs.length - 1;
+                if (next >= 0) {
+                    event.preventDefault();
+                    activateTab(tabs[next]);
+                    tabs[next].focus();
+                }
+            });
+        });
         const $ = s => document.querySelector(s);
         const CFG = [["price", "Price only", "Price", 2.08, 2.00, 11.25, 54.8, 5], ["tech", "Technical indicators only", "Technical", 2.16, 2.00, 11.24, 49.7, 3], ["fund", "Financial statements only", "Financials", 2.15, 2.07, 11.41, 46.9, 2], ["news", "News only", "News", 2.06, 2.08, 11.69, 40.1, 1], ["pt", "Price + indicators", "", 2.17, 2.21, 12.13, 52.0, 2], ["ptf", "Price + indicators + financials", "", 2.57, 2.27, 12.12, 50.3, 2], ["all", "All four combined", "All four", 2.47, 2.50, 12.92, 48.6, 1]];
         const NV = { mape: 1.94, rmse: 11.10 }, FULL = "all";
