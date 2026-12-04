@@ -914,10 +914,8 @@
                 </div>
             </div>
         </section>
-        <p class="foot" id="method">Historical evaluation of UBL, 13 Oct 2025 – 30 Jun 2026, not live or real-time.
-            Metrics are from our experiments (fixed split averages 3 runs; walk-forward is 1 run). Cards tagged “sample
-            data” use placeholder values until the backend is connected (set window.UBL_API_BASE); the price chart is an
-            illustrative demo series.</p>
+        <p class="foot" id="method">Historical UBL research dashboard. The prediction chart is illustrative, not live;
+            results are for research only and are not investment advice.</p>
     </main>
     <script>
         const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
@@ -1048,7 +1046,7 @@
         const dp = () => ({ search: $("#dq").value.trim(), date_from: $("#dfrom").value, date_to: $("#dto").value });
         async function loadPage() {
             const q = dp(), size = 10; let cols, rows, total;
-            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.total ?? d.total_rows ?? rows.length } catch (e) { DS.live = false; return loadPage() } }
+            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.filtered_count ?? d.row_count ?? d.total ?? d.total_rows ?? rows.length } catch (e) { DS.live = false; return loadPage() } }
             else { cols = ["DATE", "CLOSE", "PREV_CLOSE"]; let all = DEMO.map(x => [x.d, x.a.toFixed(2), x.n.toFixed(2)]).filter(r => (!q.search || r.join(" ").includes(q.search)) && (!q.date_from || r[0] >= q.date_from) && (!q.date_to || r[0] <= q.date_to)); total = all.length; rows = all.slice((DS.page - 1) * size, DS.page * size) }
             DS.pages = Math.max(1, Math.ceil(total / size)); $("#dx").innerHTML = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>`;
             $("#dpg").textContent = `Page ${DS.page} of ${DS.pages} · ${total.toLocaleString()} rows`; $("#dprev").disabled = DS.page <= 1; $("#dnext").disabled = DS.page >= DS.pages; $("#ddl").disabled = !DS.live
