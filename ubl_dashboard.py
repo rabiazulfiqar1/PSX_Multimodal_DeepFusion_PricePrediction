@@ -10,27 +10,28 @@ import ubl_data as d
 PROJECT_EXPERIMENT_RESULTS = Path(__file__).with_name("project_experiment_results.json")
 
 
-def _get_mari_dashboard(model: str | None = None) -> dict:
-    models = d.get_models("MARI")
+def _get_stock_dashboard(stock: str, model: str | None = None) -> dict:
+    stock = stock.upper()
+    models = d.get_models(stock)
     if not models:
-        raise FileNotFoundError("No MARI walk-forward predictions are available.")
+        raise FileNotFoundError(f"No {stock} walk-forward predictions are available.")
     model = model or (d.DEFAULT_MODEL if d.DEFAULT_MODEL in models else models[0])
     if model not in models:
-        raise ValueError(f"Unknown MARI model '{model}'. Choose from {models}.")
-    predictions_frame = d._stock_artifact("MARI", "wf_predictions")
+        raise ValueError(f"Unknown {stock} model '{model}'. Choose from {models}.")
+    predictions_frame = d._stock_artifact(stock, "wf_predictions")
     model_predictions = predictions_frame[predictions_frame["Model"] == model].sort_values("DATE")
     if model_predictions.empty:
         raise ValueError(f"No MARI walk-forward predictions are available for '{model}'.")
 
-    ablation_raw = d._stock_artifact("MARI", "ablation_raw")
+    ablation_raw = d._stock_artifact(stock, "ablation_raw")
     test_metrics = (
         ablation_raw[ablation_raw["Split"].str.casefold() == "test"]
         .groupby("Model")[["MAE", "RMSE", "MAPE", "Dir. acc.", "R²"]]
         .agg(["mean", "std"])
     )
-    ablation_table = d._stock_artifact("MARI", "ablation_table").set_index("Model")
-    walk_forward = d._stock_artifact("MARI", "wf_raw").set_index("Model")
-    walk_forward_table = d._stock_artifact("MARI", "wf_table")
+    ablation_table = d._stock_artifact(stock, "ablation_table").set_index("Model")
+    walk_forward = d._stock_artifact(stock, "wf_raw").set_index("Model")
+    walk_forward_table = d._stock_artifact(stock, "wf_table")
     feature_names = {
         "price": "Price",
         "tech": "Technical indicators",
@@ -70,7 +71,7 @@ def _get_mari_dashboard(model: str | None = None) -> dict:
             "directional_accuracy": float(walk_forward.loc[name, "Dir. acc."]),
         })
 
-    folds = d._stock_artifact("MARI", "wf_folds")
+    folds = d._stock_artifact(stock, "wf_folds")
     folds = folds[folds["Model"] == model].sort_values("fold")
     iterations = []
     sample_index = 0
@@ -103,7 +104,7 @@ def _get_mari_dashboard(model: str | None = None) -> dict:
         })
         sample_index += size
 
-    summary = d.get_walkforward_summary(model, "MARI")
+    summary = d.get_walkforward_summary(model, stock)
     prediction_rows = [
         {
             "date": row.DATE.strftime("%Y-%m-%d"),
@@ -115,12 +116,12 @@ def _get_mari_dashboard(model: str | None = None) -> dict:
     ]
     missing_outputs = [
         filename for filename in ("article_emb.npy", "wf_rolling_predictions.png")
-        if not (d.STOCK_ARTIFACT_DIRS["MARI"] / filename).exists()
+        if not (d.STOCK_ARTIFACT_DIRS[stock] / filename).exists()
     ]
     return {
-        "stock": "MARI",
+        "stock": stock,
         "data_status": "REAL_EXPERIMENT_ARTIFACTS",
-        "note": "MARI price, fundamental, cleaned-news, scored-news, ablation, and walk-forward CSVs are available. The listed embedding and prediction PNG files are absent.",
+        "note": f"{stock} price, fundamental, cleaned-news, scored-news, ablation, and walk-forward CSVs are available when present.",
         "predictions": prediction_rows,
         "models": models,
         "selected_model": model,
@@ -149,10 +150,10 @@ def _get_mari_dashboard(model: str | None = None) -> dict:
 
 def get_dashboard(stock: str = "UBL", model: str | None = None) -> dict:
     stock = stock.upper()
-    if stock == "MARI":
-        return _get_mari_dashboard(model)
+    if stock in {"MARI", "MEBL"}:
+        return _get_stock_dashboard(stock, model)
     if stock != "UBL":
-        raise ValueError(f"No data for '{stock}' yet. UBL and MARI are available.")
+        raise ValueError(f"No data for '{stock}' yet. UBL and MARI are available; MEBL support is included.")
 
     # Samples that passed the notebook's quality filters, in time order.
     fused = d._artifact("fused")

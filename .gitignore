@@ -40,3 +40,6 @@ data/artifacts/MARI/*
 *.csv
 *.xlsx
 *.xls
+
+# Diagrams
+*.svg

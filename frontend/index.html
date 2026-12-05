@@ -720,15 +720,13 @@
         </div>
         <a class="hbtn" href="https://github.com/rabiazulfiqar1/PSX_Multimodal_DeepFusion_PricePrediction"
             target="_blank" rel="noopener">View source</a>
+        <button class="hbtn" id="theme-toggle" type="button" aria-label="Toggle dark theme">Dark mode</button>
         <a class="hbtn pri" href="#method">About the experiment</a>
     </header>
     <main class="main">
         <div class="card filters">
             <div>
-                <div class="fl">Stock</div><select aria-label="Stock">
-                    <option>UBL · United Bank Limited</option>
-                    <option disabled>MARI · coming soon</option>
-                </select>
+                <div class="fl">Stock</div><select id="stock-select" aria-label="Stock"></select>
             </div>
             <div>
                 <div class="fl">Inputs</div>
@@ -900,8 +898,8 @@
                             <div class="ch">Browse, filter and export the project’s source data</div>
                         </div>
                         <div class="fx"><label>Dataset<select id="dsel"></select></label><label>Search<input id="dq"
-                                    type="search" placeholder="Search values"></label><label>From<input id="dfrom"
-                                    type="date"></label><label>To<input id="dto" type="date"></label><button
+                                    type="search" placeholder="Search values"></label><label>Search column<select id="dsearchcol"><option value="">All text columns</option></select></label><label>From<input id="dfrom"
+                                    type="date"></label><label>To<input id="dto" type="date"></label><label>Numeric column<select id="dnumcol"><option value="">Select column</option></select></label><label>Minimum<input id="dmin" type="number"></label><label>Maximum<input id="dmax" type="number"></label><label>Sort column<select id="dsort"><option value="">No sorting</option></select></label><label>Order<select id="dsortorder"><option value="asc">Ascending</option><option value="desc">Descending</option></select></label><button
                                 class="btn p" id="dgo">Apply filters</button><button class="btn" id="ddl">Download
                                 filtered CSV</button>
                         </div>
@@ -949,7 +947,7 @@
         const CFG = [["price", "Price only", "Price", 2.08, 2.00, 11.25, 54.8, 5], ["tech", "Technical indicators only", "Technical", 2.16, 2.00, 11.24, 49.7, 3], ["fund", "Financial statements only", "Financials", 2.15, 2.07, 11.41, 46.9, 2], ["news", "News only", "News", 2.06, 2.08, 11.69, 40.1, 1], ["pt", "Price + indicators", "", 2.17, 2.21, 12.13, 52.0, 2], ["ptf", "Price + indicators + financials", "", 2.57, 2.27, 12.12, 50.3, 2], ["all", "All four combined", "All four", 2.47, 2.50, 12.92, 48.6, 1]];
         const NV = { mape: 1.94, rmse: 11.10 }, FULL = "all";
         const best = [...CFG].sort((a, b) => b[7] - a[7] || a[5] - b[5])[0][0];
-        const S = { inp: "price", view: "wf", win: "full" };
+        const S = { inp: "price", view: "wf", win: "full", stock: "UBL" };
         /* DATA LAYER: swap for the API (ubl-client.js) when the backend is connected */
         function rng(s) { return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296 }
         const DEMO = (() => { const r = rng(7); let p = 375, d = new Date("2025-10-13T00:00:00Z"), o = []; while (o.length < 177) { const w = d.getUTCDay(); if (w && w < 6) { const q = p; p *= 1 + (r() - .5) * .045 + .0006; o.push({ d: d.toISOString().slice(0, 10), a: p, n: q, m: q * (1 + (r() - .5) * .014) }) } d = new Date(d.getTime() + 864e5) } return o })();
@@ -1018,18 +1016,18 @@
         }
         function renderHz() { lc($("#hz"), ["1 trading day", "5 trading days", "10 trading days"], [{ v: [1.944, 4.704, 6.552], c: "var(--base)", d: 1 }, { v: [2.146, 5.37, 9.051], c: "var(--model)" }, { v: [2.038, 5.554, 7.807], c: "var(--cmp)" }], v => v.toFixed(1) + "%", 1) }
         async function loadMarket() {
-            const s = await load(async () => { const [p, t] = await Promise.all([get("/price", { stock: "UBL" }), get("/technical", { stock: "UBL" })]); const T = Object.fromEntries(t.map(x => [x.DATE, x])); return p.map(x => ({ d: x.DATE, c: x.CLOSE, a: T[x.DATE]?.EMA_12, b: T[x.DATE]?.EMA_26 })).filter(x => x.b != null) }, (() => { const c = DEMO.map(x => x.a), a = ema(c, 12), b = ema(c, 26); return DEMO.map((x, i) => ({ d: x.d, c: c[i], a: a[i], b: b[i] })) })());
+            const s = await load(async () => { const [p, t] = await Promise.all([get("/price", { stock: S.stock }), get("/technical", { stock: S.stock })]); const T = Object.fromEntries(t.map(x => [x.DATE, x])); return p.map(x => ({ d: x.DATE, c: x.CLOSE, a: T[x.DATE]?.EMA_12, b: T[x.DATE]?.EMA_26 })).filter(x => x.b != null) }, (() => { const c = DEMO.map(x => x.a), a = ema(c, 12), b = ema(c, 26); return DEMO.map((x, i) => ({ d: x.d, c: c[i], a: a[i], b: b[i] })) })());
             tg("#mt", s.live); const d = s.d; lc($("#mk"), d.map(x => x.d.slice(2, 7)), [{ v: d.map(x => x.c), c: "var(--ink)", w: 2 }, { v: d.map(x => x.a), c: "var(--model)" }, { v: d.map(x => x.b), c: "var(--cmp)" }], v => v.toFixed(0))
         }
         async function loadFund() {
-            const s = await load(() => get("/fundamentals", { stock: "UBL" }), [["Quarter", "Revenue", "Net income", "EPS"], ...[1, 2, 3, 4, 5, 6].map(i => ["Quarter " + i, 100 + i * 5, 20 + i, (2 + i / 10).toFixed(2)])].map((r, i, a) => i ? Object.fromEntries(r.map((v, j) => [a[0][j], v])) : null).slice(1));
+            const s = await load(() => get("/fundamentals", { stock: S.stock }), [["Quarter", "Revenue", "Net income", "EPS"], ...[1, 2, 3, 4, 5, 6].map(i => ["Quarter " + i, 100 + i * 5, 20 + i, (2 + i / 10).toFixed(2)])].map((r, i, a) => i ? Object.fromEntries(r.map((v, j) => [a[0][j], v])) : null).slice(1));
             tg("#ft", s.live, "sample data · placeholder values"); const k = Object.keys(s.d[0] || {}).slice(0, 7), r = s.d.slice(-8);
             $("#fu").innerHTML = `<thead><tr>${k.map((c, i) => `<th class="${i ? "n" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${r.map(x => `<tr>${k.map((c, i) => `<td class="${i ? "n" : ""}">${esc(x[c])}</td>`).join("")}</tr>`).join("")}</tbody>`
         }
         async function loadNews() {
             const q = rng(11), sd = Array.from({ length: 40 }, (_, i) => ({ d: DEMO[i * 4].d, s: (q() - .45) * 1.1, n: 1 + Math.floor(q() * 4) }));
-            const a = await load(async () => (await get("/news/daily", { stock: "UBL" })).map(r => ({ d: r.DATE || r.date, s: r.sentiment ?? r.mean_sentiment ?? r.sentiment_mean, n: r.n ?? r.count ?? r.n_articles })), sd);
-            const h = await load(async () => (await get("/news/articles", { limit: 15, stock: "UBL" })).map(x => ({ t: x.title, src: x.source, d: x.date || x.DATE || x.pub_date, s: x.sentiment ?? x.score, u: x.url })), [1, 2, 3, 4, 5].map(i => ({ t: "Sample headline " + i, src: "Source", d: DEMO[i * 30].d, s: (q() - .5) })));
+            const a = await load(async () => (await get("/news/daily", { stock: S.stock })).map(r => ({ d: r.DATE || r.date, s: r.sentiment ?? r.mean_sentiment ?? r.sentiment_mean, n: r.n ?? r.count ?? r.n_articles })), sd);
+            const h = await load(async () => (await get("/news/articles", { limit: 15, stock: S.stock })).map(x => ({ t: x.title, src: x.source, d: x.date || x.DATE || x.pub_date, s: x.sentiment ?? x.score, u: x.url })), [1, 2, 3, 4, 5].map(i => ({ t: "Sample headline " + i, src: "Source", d: DEMO[i * 30].d, s: (q() - .5) })));
             tg("#nt", a.live && h.live); const d = a.d, W = 700, H = 200, bw = (W - 52) / d.length; let g = `<line class="gl" x1="46" x2="${W - 6}" y1="${H / 2}" y2="${H / 2}" style="stroke:var(--muted)"/><text x="40" y="14" text-anchor="end">+1</text><text x="40" y="${H - 4}" text-anchor="end">−1</text>`;
             d.forEach((x, i) => { const v = Math.max(-1, Math.min(1, x.s)), hh = Math.abs(v) * (H / 2 - 8); g += `<rect x="${46 + i * bw + 1}" y="${v >= 0 ? H / 2 - hh : H / 2}" width="${Math.max(bw - 2, 2)}" height="${hh}" style="fill:${v >= 0 ? "var(--model)" : "var(--base)"}"/>` });
             $("#ns").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily news sentiment">${g}</svg>`;
@@ -1042,17 +1040,61 @@
         }
         const DS = { id: "", page: 1, live: false, pages: 1 };
         const SAMPLE_DS = [["ubl-price", "UBL", "Price (UBL.csv)"], ["ubl-technical", "UBL", "Technical indicators"], ["ubl-fundamentals", "UBL", "Fundamental features"], ["ubl-news", "UBL", "News features"], ["ubl-fused", "UBL", "Fused dataset"]].map(([id, ticker, label]) => ({ id, ticker, label, rows: DEMO.length }));
+        async function loadStocks() {
+            const s = await load(() => get("/stocks"), [
+                { symbol: "UBL", name: "United Bank Limited", available: true },
+                { symbol: "MARI", name: "Mari Energies Limited", available: false },
+                { symbol: "MEBL", name: "Meezan Bank Limited", available: false }
+            ]);
+            const stocks = s.d.filter(stock => stock.available);
+            $("#stock-select").innerHTML = stocks.map(stock =>
+                `<option value="${esc(stock.symbol)}">${esc(stock.symbol)} · ${esc(stock.name)}</option>`
+            ).join("");
+            if (!stocks.some(stock => stock.symbol === S.stock) && stocks[0]) S.stock = stocks[0].symbol;
+            $("#stock-select").value = S.stock;
+        }
         async function loadCatalog() { const s = await load(() => get("/datasets"), SAMPLE_DS); DS.live = s.live; tg("#dt", s.live); $("#dsel").innerHTML = s.d.map(d => `<option value="${esc(d.id)}">${esc(d.ticker)} · ${esc(d.label)} (${(d.rows || 0).toLocaleString()} rows)</option>`).join(""); DS.id = $("#dsel").value; await loadPage() }
-        const dp = () => ({ search: $("#dq").value.trim(), date_from: $("#dfrom").value, date_to: $("#dto").value });
+        const dp = () => ({
+            search: $("#dq").value.trim(),
+            search_column: $("#dsearchcol").value,
+            date_from: $("#dfrom").value,
+            date_to: $("#dto").value,
+            numeric_column: $("#dnumcol").value,
+            min_value: $("#dmin").value,
+            max_value: $("#dmax").value,
+            sort_by: $("#dsort").value,
+            sort_order: $("#dsortorder").value
+        });
         async function loadPage() {
             const q = dp(), size = 10; let cols, rows, total;
-            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.filtered_count ?? d.row_count ?? d.total ?? d.total_rows ?? rows.length } catch (e) { DS.live = false; return loadPage() } }
+            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.filtered_count ?? d.row_count ?? d.total ?? d.total_rows ?? rows.length; const columnInfo = d.columns || []; const textColumns = columnInfo.filter(c => c.type === "text").map(c => c.name); const numericColumns = columnInfo.filter(c => c.type === "number").map(c => c.name); $("#dsearchcol").innerHTML = `<option value="">All text columns</option>` + textColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dnumcol").innerHTML = `<option value="">Select column</option>` + numericColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dsort").innerHTML = `<option value="">No sorting</option>` + cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); } catch (e) { DS.live = false; return loadPage() } }
             else { cols = ["DATE", "CLOSE", "PREV_CLOSE"]; let all = DEMO.map(x => [x.d, x.a.toFixed(2), x.n.toFixed(2)]).filter(r => (!q.search || r.join(" ").includes(q.search)) && (!q.date_from || r[0] >= q.date_from) && (!q.date_to || r[0] <= q.date_to)); total = all.length; rows = all.slice((DS.page - 1) * size, DS.page * size) }
             DS.pages = Math.max(1, Math.ceil(total / size)); $("#dx").innerHTML = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>`;
             $("#dpg").textContent = `Page ${DS.page} of ${DS.pages} · ${total.toLocaleString()} rows`; $("#dprev").disabled = DS.page <= 1; $("#dnext").disabled = DS.page >= DS.pages; $("#ddl").disabled = !DS.live
         }
         $("#dsel").onchange = () => { DS.id = $("#dsel").value; DS.page = 1; loadPage() }; $("#dgo").onclick = () => { DS.page = 1; loadPage() }; $("#dprev").onclick = () => { DS.page--; loadPage() }; $("#dnext").onclick = () => { DS.page++; loadPage() };
         $("#ddl").onclick = () => { const u = new URL(`${API}/datasets/${encodeURIComponent(DS.id)}/download`); Object.entries(dp()).forEach(([k, v]) => v && u.searchParams.set(k, v)); window.open(u, "_blank") };
+        $("#stock-select").onchange = () => {
+            S.stock = $("#stock-select").value;
+            document.querySelector(".bs").textContent = `Next-day close forecasting for ${S.stock}`;
+            loadMarket();
+            loadFund();
+            loadNews();
+            loadCatalog();
+        };
+        const savedTheme = localStorage.getItem("psx-theme");
+        if (savedTheme === "dark") document.documentElement.dataset.theme = "dark";
+        $("#theme-toggle").textContent = document.documentElement.dataset.theme === "dark" ? "Light mode" : "Dark mode";
+        $("#theme-toggle").onclick = () => {
+            const dark = document.documentElement.dataset.theme !== "dark";
+            if (dark) document.documentElement.dataset.theme = "dark";
+            else delete document.documentElement.dataset.theme;
+            localStorage.setItem("psx-theme", dark ? "dark" : "light");
+            $("#theme-toggle").textContent = dark ? "Light mode" : "Dark mode";
+        };
+        loadStocks().then(() => {
+            document.querySelector(".bs").textContent = `Next-day close forecasting for ${S.stock}`;
+        });
         renderDv(); renderAll(); renderHz(); loadMarket(); loadFund(); loadNews(); loadFind(); loadCatalog();
     </script>
 </body>

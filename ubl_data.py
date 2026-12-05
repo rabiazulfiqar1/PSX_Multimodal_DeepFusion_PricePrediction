@@ -16,7 +16,9 @@ ARTIFACT_ROOT = Path(os.environ.get("PSX_ARTIFACT_ROOT", "data/artifacts"))
 STOCK_ARTIFACT_DIRS = {
     "UBL": Path(os.environ.get("UBL_ARTIFACT_DIR", str(ARTIFACT_ROOT / "UBL"))),
     "MARI": Path(os.environ.get("MARI_ARTIFACT_DIR", str(ARTIFACT_ROOT / "MARI"))),
+    "MEBL": Path(os.environ.get("MEBL_ARTIFACT_DIR", str(ARTIFACT_ROOT / "MEBL"))),
 }
+SUPPORTED_STOCKS = ("UBL", "MARI", "MEBL")
 ARTIFACT_DIR = STOCK_ARTIFACT_DIRS["UBL"]
 
 # Split boundaries from the notebook (section 2/16)
@@ -30,10 +32,13 @@ METRICS = ["Dir. acc.", "MAE", "RMSE", "MAPE", "R²"]
 RAW_FILES = {
     "price": "UBL.csv",
     "mari_price": "MARI.csv",
+    "mebl_price": "MEBL.csv",
     "fundamentals": "UBL_fundamental_features.csv",
     "mari_fundamentals": "MARI_fundamental_features.csv",
+    "mebl_fundamentals": "MEBL_fundamental_features.csv",
     "news": "ubl_news_clean.csv",
     "mari_news": "MARI_news_clean.csv",
+    "mebl_news": "MEBL_news_clean.csv",
 }
 
 # UBL artifact key -> (file name, read_csv kwargs)
@@ -60,6 +65,7 @@ MARI_ARTIFACT_FILES = {
     "wf_table":       ("wf_rolling_table.csv", {}),
     "wf_folds":       ("wf_rolling_per_fold.csv", {}),
 }
+STOCK_ARTIFACT_FILES = MARI_ARTIFACT_FILES
 
 DATE_COLS = {"DATE", "tdate", "fund_asof", "pub_date", "pub_ts", "feature_date"}
 
@@ -96,11 +102,11 @@ def _stock_artifact(stock: str, key: str) -> pd.DataFrame:
     stock = stock.upper()
     if stock == "UBL":
         return _artifact(key)
-    if stock != "MARI":
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
-    if key not in MARI_ARTIFACT_FILES:
-        raise FileNotFoundError(f"No MARI artifact is registered for '{key}'.")
-    filename, kwargs = MARI_ARTIFACT_FILES[key]
+    if stock not in SUPPORTED_STOCKS:
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
+    if key not in STOCK_ARTIFACT_FILES:
+        raise FileNotFoundError(f"No {stock} artifact is registered for '{key}'.")
+    filename, kwargs = STOCK_ARTIFACT_FILES[key]
     path = STOCK_ARTIFACT_DIRS[stock] / filename
     if not path.exists():
         raise FileNotFoundError(f"Missing {path}. Add the MARI artifact file to continue.")
@@ -184,20 +190,26 @@ def get_price(start=None, end=None, stock: str = "UBL") -> list[dict]:
     stock = stock.upper()
     if stock == "UBL":
         df = _artifact("fused")
-    elif stock == "MARI":
-        df = load_raw("mari_price")
+    elif stock in {"MARI", "MEBL"}:
+        df = load_raw(f"{stock.lower()}_price")
     else:
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     df = _between(df, "DATE", start, end)
     return _records(df[["DATE", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME"]])
 
 
 def get_technical(start=None, end=None, stock: str = "UBL") -> list[dict]:
-    if stock.upper() == "MARI":
-        return []
-    if stock.upper() != "UBL":
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
-    return _records(_between(_artifact("technical"), "DATE", start, end))
+    stock = stock.upper()
+    if stock == "UBL":
+        frame = _artifact("technical")
+    elif stock in {"MARI", "MEBL"}:
+        path = STOCK_ARTIFACT_DIRS[stock] / "technical_indicators.csv"
+        if not path.exists():
+            return []
+        frame = _read(path)
+    else:
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
+    return _records(_between(frame, "DATE", start, end))
 
 
 def get_fundamentals(stock: str = "UBL") -> list[dict]:
@@ -205,18 +217,19 @@ def get_fundamentals(stock: str = "UBL") -> list[dict]:
     stock = stock.upper()
     if stock == "UBL":
         df = _artifact("fundamentals")
-    elif stock == "MARI":
-        df = load_raw("mari_fundamentals")
+    elif stock in {"MARI", "MEBL"}:
+        df = load_raw(f"{stock.lower()}_fundamentals")
     else:
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     return _records(df)
 
 
 def get_news_daily(start=None, end=None, stock: str = "UBL") -> list[dict]:
-    if stock.upper() == "UBL":
+    stock = stock.upper()
+    if stock == "UBL":
         df = _artifact("news_daily")
-    elif stock.upper() == "MARI":
-        articles = _stock_artifact("MARI", "articles")
+    elif stock in {"MARI", "MEBL"}:
+        articles = _stock_artifact(stock, "articles")
         df = (
             articles.groupby("feature_date", as_index=False)
             .agg(sent_mean=("sentiment", "mean"), n_articles=("article_id", "size"))
@@ -224,14 +237,15 @@ def get_news_daily(start=None, end=None, stock: str = "UBL") -> list[dict]:
         )
         df["has_news"] = 1
     else:
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     return _records(_between(df, "DATE", start, end))
 
 
 def get_news_articles(date=None, limit: int = 20, stock: str = "UBL") -> list[dict]:
     """Scored articles (text omitted). Optionally only those mapped to `date`."""
-    if stock.upper() not in {"UBL", "MARI"}:
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+    stock = stock.upper()
+    if stock not in SUPPORTED_STOCKS:
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     df = _stock_artifact(stock, "articles").drop(columns=["text"], errors="ignore")
     if date:
         df = df[df["feature_date"] == pd.Timestamp(date)]
@@ -272,6 +286,16 @@ DATASET_FILES = {
     "mari-walk-forward-raw": ("MARI walk-forward raw metrics", "mari_artifact", "wf_raw"),
     "mari-walk-forward-folds": ("MARI walk-forward fold metrics", "mari_artifact", "wf_folds"),
     "mari-walk-forward-summary": ("MARI walk-forward summary", "mari_artifact", "wf_table"),
+    "mebl-price": ("MEBL price history", "raw", "mebl_price"),
+    "mebl-fundamentals": ("MEBL fundamentals (source)", "raw", "mebl_fundamentals"),
+    "mebl-news": ("MEBL cleaned news articles", "raw", "mebl_news"),
+    "mebl-articles-scored": ("MEBL scored news articles", "stock_artifact", "articles"),
+    "mebl-ablation-seeds": ("MEBL ablation results by seed", "stock_artifact", "ablation_raw"),
+    "mebl-ablation-test": ("MEBL ablation test summary", "stock_artifact", "ablation_table"),
+    "mebl-walk-forward-predictions": ("MEBL walk-forward predictions", "stock_artifact", "wf_predictions"),
+    "mebl-walk-forward-raw": ("MEBL walk-forward raw metrics", "stock_artifact", "wf_raw"),
+    "mebl-walk-forward-folds": ("MEBL walk-forward fold metrics", "stock_artifact", "wf_folds"),
+    "mebl-walk-forward-summary": ("MEBL walk-forward summary", "stock_artifact", "wf_table"),
 }
 
 
@@ -284,6 +308,9 @@ def _dataset_frame(dataset_id: str) -> pd.DataFrame:
         return load_raw(key)
     if kind == "mari_artifact":
         return _stock_artifact("MARI", key)
+    if kind == "stock_artifact":
+        ticker = dataset_id.partition("-")[0].upper()
+        return _stock_artifact(ticker, key)
     df = _artifact(key)
     if dataset_id in {"ubl-ablation-test", "ubl-walk-forward-summary"}:
         return df.rename_axis("Model").reset_index()
@@ -342,11 +369,38 @@ def list_datasets() -> list[dict]:
             "source": str(
                 DATA_DIR if kind == "raw"
                 else STOCK_ARTIFACT_DIRS["MARI"] if kind == "mari_artifact"
+                else STOCK_ARTIFACT_DIRS["MEBL"] if kind == "stock_artifact" and dataset_id.startswith("mebl-")
                 else ARTIFACT_DIR
             ),
             "ticker": dataset_id.partition("-")[0].upper(),
         })
     return available
+
+
+def list_stocks() -> list[dict]:
+    """List stocks that have at least one available source or artifact."""
+    names = {
+        "UBL": "United Bank Limited",
+        "MARI": "Mari Energies Limited",
+        "MEBL": "Meezan Bank Limited",
+    }
+    stocks = []
+    for ticker in SUPPORTED_STOCKS:
+        available = False
+        if ticker == "UBL":
+            available = (DATA_DIR / "UBL.csv").exists() or (ARTIFACT_DIR / "wf_rolling_predictions.csv").exists()
+        else:
+            raw_files = (
+                DATA_DIR / f"{ticker}.csv",
+                DATA_DIR / f"{ticker}_fundamental_features.csv",
+                DATA_DIR / f"{ticker}_news_clean.csv",
+            )
+            artifact_dir = STOCK_ARTIFACT_DIRS[ticker]
+            available = any(path.exists() for path in raw_files) or (
+                artifact_dir / "wf_rolling_predictions.csv"
+            ).exists()
+        stocks.append({"symbol": ticker, "name": names[ticker], "available": available})
+    return stocks
 
 
 def _filtered_dataset(
@@ -476,9 +530,9 @@ def get_models(stock: str = "UBL") -> list[str]:
     stock = stock.upper()
     if stock == "UBL":
         return MODELS
-    if stock == "MARI":
+    if stock in {"MARI", "MEBL"}:
         return _stock_artifact(stock, "wf_predictions")["Model"].drop_duplicates().tolist()
-    raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+    raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
 
 
 def get_model_comparison(stock: str = "UBL") -> dict:
@@ -488,12 +542,12 @@ def get_model_comparison(stock: str = "UBL") -> dict:
         raw = _artifact("ablation_raw")
         ablation_table = _artifact("ablation_table").rename_axis("model").reset_index()
         walk_forward_table = _artifact("wf_table").rename_axis("model").reset_index()
-    elif stock == "MARI":
+    elif stock in {"MARI", "MEBL"}:
         raw = _stock_artifact(stock, "ablation_raw")
         ablation_table = _stock_artifact(stock, "ablation_table")
         walk_forward_table = _stock_artifact(stock, "wf_table")
     else:
-        raise ValueError(f"Unknown stock '{stock}'. Choose UBL or MARI.")
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     test = raw[raw["Split"] == "Test"]
     agg = test.groupby("Model")[METRICS].agg(["mean", "std"])
 

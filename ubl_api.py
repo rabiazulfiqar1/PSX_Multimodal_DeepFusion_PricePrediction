@@ -37,6 +37,11 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/api/stocks")
+def stocks():
+    return d.list_stocks()
+
+
 # dataset
 @app.get("/api/dataset/info")
 def dataset_info():
