@@ -1,4 +1,4 @@
-"""Data access layer for the UBL and MARI FYP dashboard."""
+"""Data access layer for the UBL, MARI, and MEBL FYP dashboard."""
 from __future__ import annotations
 
 import json
@@ -109,7 +109,7 @@ def _stock_artifact(stock: str, key: str) -> pd.DataFrame:
     filename, kwargs = STOCK_ARTIFACT_FILES[key]
     path = STOCK_ARTIFACT_DIRS[stock] / filename
     if not path.exists():
-        raise FileNotFoundError(f"Missing {path}. Add the MARI artifact file to continue.")
+        raise FileNotFoundError(f"Missing {path}. Add the {stock} artifact file to continue.")
     return _read(path, **kwargs)
 
 
@@ -190,12 +190,27 @@ def get_price(start=None, end=None, stock: str = "UBL") -> list[dict]:
     stock = stock.upper()
     if stock == "UBL":
         df = _artifact("fused")
-    elif stock in {"MARI", "MEBL"}:
+    elif stock == "MARI":
         df = load_raw(f"{stock.lower()}_price")
+    elif stock == "MEBL":
+        predictions = _stock_artifact(stock, "wf_predictions")
+        models = predictions["Model"].drop_duplicates()
+        if models.empty:
+            return []
+        df = (
+            predictions[predictions["Model"] == models.iloc[0]]
+            [["DATE", "prev_close", "actual"]]
+            .drop_duplicates("DATE")
+            .rename(columns={"actual": "CLOSE", "prev_close": "PREV_CLOSE"})
+        )
     else:
         raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     df = _between(df, "DATE", start, end)
-    return _records(df[["DATE", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME"]])
+    columns = (
+        ["DATE", "CLOSE", "PREV_CLOSE"] if stock == "MEBL"
+        else ["DATE", "OPEN", "HIGH", "LOW", "CLOSE", "VOLUME"]
+    )
+    return _records(df[columns])
 
 
 def get_technical(start=None, end=None, stock: str = "UBL") -> list[dict]:
@@ -204,9 +219,19 @@ def get_technical(start=None, end=None, stock: str = "UBL") -> list[dict]:
         frame = _artifact("technical")
     elif stock in {"MARI", "MEBL"}:
         path = STOCK_ARTIFACT_DIRS[stock] / "technical_indicators.csv"
-        if not path.exists():
-            return []
-        frame = _read(path)
+        if path.exists():
+            frame = _read(path)
+        else:
+            prices = pd.DataFrame(get_price(stock=stock))
+            if prices.empty:
+                return []
+            prices["DATE"] = pd.to_datetime(prices["DATE"], errors="coerce")
+            close = prices["CLOSE"]
+            frame = pd.DataFrame({
+                "DATE": prices["DATE"],
+                "EMA_12": close.ewm(span=12, adjust=False).mean(),
+                "EMA_26": close.ewm(span=26, adjust=False).mean(),
+            })
     else:
         raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
     return _records(_between(frame, "DATE", start, end))
@@ -286,7 +311,9 @@ DATASET_FILES = {
     "mari-walk-forward-raw": ("MARI walk-forward raw metrics", "mari_artifact", "wf_raw"),
     "mari-walk-forward-folds": ("MARI walk-forward fold metrics", "mari_artifact", "wf_folds"),
     "mari-walk-forward-summary": ("MARI walk-forward summary", "mari_artifact", "wf_table"),
-    "mebl-price": ("MEBL price history", "raw", "mebl_price"),
+    "mari-technical": ("MARI technical indicators", "stock_technical", "technical"),
+    "mebl-price": ("MEBL walk-forward actual closes", "stock_artifact_price", "price"),
+    "mebl-technical": ("MEBL technical indicators", "stock_technical", "technical"),
     "mebl-fundamentals": ("MEBL fundamentals (source)", "raw", "mebl_fundamentals"),
     "mebl-news": ("MEBL cleaned news articles", "raw", "mebl_news"),
     "mebl-articles-scored": ("MEBL scored news articles", "stock_artifact", "articles"),
@@ -306,6 +333,12 @@ def _dataset_frame(dataset_id: str) -> pd.DataFrame:
     _, kind, key = DATASET_FILES[dataset_id]
     if kind == "raw":
         return load_raw(key)
+    if kind == "stock_artifact_price":
+        ticker = dataset_id.partition("-")[0].upper()
+        return pd.DataFrame(get_price(stock=ticker))
+    if kind == "stock_technical":
+        ticker = dataset_id.partition("-")[0].upper()
+        return pd.DataFrame(get_technical(stock=ticker))
     if kind == "mari_artifact":
         return _stock_artifact("MARI", key)
     if kind == "stock_artifact":
@@ -370,6 +403,8 @@ def list_datasets() -> list[dict]:
                 DATA_DIR if kind == "raw"
                 else STOCK_ARTIFACT_DIRS["MARI"] if kind == "mari_artifact"
                 else STOCK_ARTIFACT_DIRS["MEBL"] if kind == "stock_artifact" and dataset_id.startswith("mebl-")
+                else DATA_DIR if kind == "stock_technical" and dataset_id.startswith("mari-")
+                else STOCK_ARTIFACT_DIRS["MEBL"] if kind in {"stock_artifact_price", "stock_technical"}
                 else ARTIFACT_DIR
             ),
             "ticker": dataset_id.partition("-")[0].upper(),

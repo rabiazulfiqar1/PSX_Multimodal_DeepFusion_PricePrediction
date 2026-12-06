@@ -326,7 +326,8 @@
         .kpis {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 16px
+            gap: 16px;
+            margin-bottom: 16px
         }
 
         .kh {
@@ -759,7 +760,7 @@
                 <div class="s8">
                     <div class="card">
                         <div class="head">
-                            <div class="ct">Predicted vs actual close<span class="tag">demo series</span></div>
+                            <div class="ct">Predicted vs actual close<span class="tag" id="chart-tag">demo series</span></div>
                             <div class="ch">Rs per share, next-day close</div>
                         </div>
                         <div id="chart"></div>
@@ -783,7 +784,7 @@
                             <div class="fh">Filters the chart only. Metrics always cover the full test period.</div>
                         </div>
                         <button class="reset" id="reset">Reset view</button>
-                        <p class="callout"><b>Honest takeaway:</b> no input combination beat “repeat yesterday”.
+                        <p class="callout" id="honest-takeaway"><b>Honest takeaway:</b> no input combination beat “repeat yesterday”.
                             Price-only came closest, so this is the baseline to improve in FYP-II.</p>
                     </div>
                 </div>
@@ -809,7 +810,7 @@
                         </div>
                         <div class="stats" id="ws"></div>
                         <div id="wf"></div>
-                        <div class="leg"><span><i style="background:var(--base)"></i>Learns from (sliding
+                        <div class="leg" id="wf-legend"><span><i style="background:var(--base)"></i>Learns from (sliding
                                 window)</span><span><i style="background:var(--model)"></i>Tested, one day ahead</span>
                         </div>
                     </div>
@@ -946,23 +947,68 @@
         const $ = s => document.querySelector(s);
         const CFG = [["price", "Price only", "Price", 2.08, 2.00, 11.25, 54.8, 5], ["tech", "Technical indicators only", "Technical", 2.16, 2.00, 11.24, 49.7, 3], ["fund", "Financial statements only", "Financials", 2.15, 2.07, 11.41, 46.9, 2], ["news", "News only", "News", 2.06, 2.08, 11.69, 40.1, 1], ["pt", "Price + indicators", "", 2.17, 2.21, 12.13, 52.0, 2], ["ptf", "Price + indicators + financials", "", 2.57, 2.27, 12.12, 50.3, 2], ["all", "All four combined", "All four", 2.47, 2.50, 12.92, 48.6, 1]];
         const NV = { mape: 1.94, rmse: 11.10 }, FULL = "all";
-        const best = [...CFG].sort((a, b) => b[7] - a[7] || a[5] - b[5])[0][0];
-        const S = { inp: "price", view: "wf", win: "full", stock: "UBL" };
+        const MODEL_KEYS = {
+            "Price": "price", "Technical": "tech", "Fundamentals": "fund", "News": "news",
+            "Price+Tech": "pt", "Price+Tech+Fund": "ptf", "All-4 fused": "all",
+            "All-4 minus Fund": "all-minus-fund"
+        };
+        function activeRows() {
+            if (!S.dashboard) return CFG;
+            return S.dashboard.ablation.map(row => {
+                const key = MODEL_KEYS[row.name] || row.name;
+                const label = row.features || row.name;
+                return [
+                    key, label, label, row.fixed_split_mape, row.walk_forward_mape,
+                    row.walk_forward_rmse, row.directional_accuracy, row.walk_forward_beating_folds
+                ];
+            });
+        }
+        function activeBaseline() {
+            return S.dashboard
+                ? { mape: S.dashboard.naive_mape, rmse: S.dashboard.naive_rmse }
+                : NV;
+        }
+        function activeBest() {
+            return [...activeRows()].sort((a, b) => b[7] - a[7] || a[5] - b[5])[0]?.[0];
+        }
+        const S = { inp: "price", view: "wf", win: "full", stock: "UBL", dashboard: null, dashboardError: null };
         /* DATA LAYER: swap for the API (ubl-client.js) when the backend is connected */
         function rng(s) { return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296 }
         const DEMO = (() => { const r = rng(7); let p = 375, d = new Date("2025-10-13T00:00:00Z"), o = []; while (o.length < 177) { const w = d.getUTCDay(); if (w && w < 6) { const q = p; p *= 1 + (r() - .5) * .045 + .0006; o.push({ d: d.toISOString().slice(0, 10), a: p, n: q, m: q * (1 + (r() - .5) * .014) }) } d = new Date(d.getTime() + 864e5) } return o })();
         const ic = { a: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>', b: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>', c: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v16M5 8h14M7 8l-3 6h6zM17 8l-3 6h6z"/></svg>', d: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M9 14l2 2 4-4"/></svg>' };
-        const cur = () => CFG.find(r => r[0] === S.inp), badge = k => k === best ? '<em class="bdg">Best features</em>' : k === FULL ? '<em class="bdg m">Proposed model</em>' : "";
+        const cur = () => activeRows().find(r => r[0] === S.inp) || activeRows()[0], badge = k => k === activeBest() ? '<em class="bdg">Best features</em>' : k === FULL ? '<em class="bdg m">Proposed model</em>' : "";
         const kpi = (i, l, v, s) => `<div class="card"><div class="kh">${ic[i]}<span class="kl">${l}</span></div><div class="kv">${v}</div><div class="ks">${s}</div></div>`;
         function renderKpis() {
-            const r = cur(), m = S.view === "wf" ? r[4] : r[3], dm = m - NV.mape, dr = r[5] - NV.rmse;
+            if (S.stock !== "UBL" && !S.dashboard) {
+                $("#kpis").innerHTML = `<div class="card">${S.dashboardError ? esc(S.dashboardError) : "Loading stock results…"}</div>`;
+                return;
+            }
+            const r = cur(), nv = activeBaseline(), m = S.view === "wf" ? r[4] : r[3], dm = m - nv.mape, dr = r[5] - nv.rmse;
+            const beatLabel = S.dashboard ? "Walk-forward folds beating baseline" : "Months beating baseline";
+            const beatTotal = S.dashboard ? S.dashboard.walk_forward.iterations.length : 9;
+            const beatSub = S.dashboard ? "Walk-forward, by test fold" : "Walk-forward, by monthly test block";
             $("#kpis").innerHTML = kpi("a", "Model error (MAPE)", m.toFixed(2) + "%", `<span class="${dm > 0 ? "dn" : "upc"}">${dm > 0 ? "▲" : "▼"} ${Math.abs(dm).toFixed(2)} pts</span> vs repeat yesterday`)
-                + kpi("b", "Repeat-yesterday error", NV.mape.toFixed(2) + "%", "Baseline, no model")
-                + kpi("c", "RMSE vs baseline", `${dr >= 0 ? "+" : "−"}Rs ${Math.abs(dr).toFixed(2)}`, `<span class="${dr > 0 ? "dn" : "upc"}">${Math.abs(dr / NV.rmse * 100).toFixed(1)}% ${dr > 0 ? "worse" : "better"}</span> · walk-forward`)
-                + kpi("d", "Months beating baseline", `${r[7]} of 9`, "Walk-forward, by monthly test block")
+                + kpi("b", "Repeat-yesterday error", nv.mape.toFixed(2) + "%", "Baseline, no model")
+                + kpi("c", "RMSE vs baseline", `${dr >= 0 ? "+" : "−"}Rs ${Math.abs(dr).toFixed(2)}`, `<span class="${dr > 0 ? "dn" : "upc"}">${Math.abs(dr / nv.rmse * 100).toFixed(1)}% ${dr > 0 ? "worse" : "better"}</span> · walk-forward`)
+                + kpi("d", beatLabel, `${r[7]} of ${beatTotal}`, beatSub)
         }
         function renderChart() {
-            let d = DEMO; if (S.win !== "full") d = DEMO.slice(-S.win); const W = 760, H = 320, m = { l: 46, r: 12, t: 10, b: 26 }, all = d.flatMap(x => [x.a, x.n, x.m]), lo = Math.min(...all), hi = Math.max(...all), p = (hi - lo) * .06, y0 = lo - p, y1 = hi + p,
+            if (S.stock !== "UBL" && !S.dashboard) {
+                $("#chart").textContent = S.dashboardError || "Loading stock results…";
+                $("#chart-tag").textContent = "unavailable";
+                return;
+            }
+            let d = S.dashboard
+                ? S.dashboard.predictions.map(row => ({ d: row.date, a: row.actual, n: row.naive, m: row.model }))
+                : DEMO;
+            if (S.win !== "full") d = d.slice(-S.win);
+            if (!d.length) {
+                $("#chart").textContent = "No prediction data is available for this stock.";
+                $("#chart-tag").textContent = "unavailable";
+                return;
+            }
+            $("#chart-tag").textContent = S.dashboard ? "walk-forward results" : "demo series";
+            let W = 760, H = 320, m = { l: 46, r: 12, t: 10, b: 26 }, all = d.flatMap(x => [x.a, x.n, x.m]), lo = Math.min(...all), hi = Math.max(...all), p = (hi - lo) * .06 || 1, y0 = lo - p, y1 = hi + p,
                 X = i => m.l + i * (W - m.l - m.r) / (d.length - 1), Y = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b); let g = "";
             for (let k = 0; k <= 4; k++) { const v = y0 + (y1 - y0) * k / 4; g += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>` }
             let pm = ""; d.forEach((x, i) => { const mo = x.d.slice(0, 7); if (mo !== pm) { g += `<text x="${X(i)}" y="${H - 6}" text-anchor="start">${new Date(x.d).toLocaleString("en", { month: "short", timeZone: "UTC" })} ${x.d.slice(2, 4)}</text>`; pm = mo } });
@@ -970,29 +1016,76 @@
             $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Actual close, model prediction and repeat yesterday">${g}${pl("n", "var(--base)", 1.4, 1)}${pl("m", "var(--model)", 1.6)}${pl("a", "var(--ink)", 2)}</svg>`
         }
         function renderDv() {
-            const rows = CFG.map(r => [r[0], r[1], r[5] - NV.rmse]).sort((a, b) => a[2] - b[2]), mx = Math.max(...rows.map(r => Math.abs(r[2]))) * 1.15, W = 700, L = 230, R = 620, c = (L + R) / 2, h = (R - L) / 2, rh = 30, H = rows.length * rh + 34, X = v => c + v / mx * h;
+            if (S.stock !== "UBL" && !S.dashboard) {
+                $("#dv").textContent = "Stock evaluation is unavailable.";
+                return;
+            }
+            const nv = activeBaseline(), rows = activeRows().map(r => [r[0], r[1], r[5] - nv.rmse]).sort((a, b) => a[2] - b[2]), mx = Math.max(...rows.map(r => Math.abs(r[2]))) * 1.15 || 1, W = 700, L = 230, R = 620, c = (L + R) / 2, h = (R - L) / 2, rh = 30, H = rows.length * rh + 34, X = v => c + v / mx * h;
             let g = `<line x1="${c}" x2="${c}" y1="2" y2="${H - 24}" style="stroke:var(--muted)" stroke-width="1.5"/>`;
             rows.forEach(([k, n, d], i) => {
-                const y = 6 + i * rh, x = X(d), ps = d >= 0, sg = ps ? "+" : "−", t = k === best ? " (best)" : k === FULL ? " (proposed)" : "";
-                g += `<text x="${L - 12}" y="${y + 14}" text-anchor="end" style="fill:var(--ink)">${n}<tspan style="fill:var(--muted)">${t}</tspan></text><rect x="${Math.min(c, x)}" y="${y + 3}" width="${Math.max(Math.abs(x - c), 2)}" height="16" rx="2" style="fill:${k === FULL ? "var(--model)" : "var(--cmp)"}"/><text x="${ps ? x + 6 : x - 6}" y="${y + 15}" text-anchor="${ps ? "start" : "end"}">${sg}${Math.abs(d).toFixed(2)} (${sg}${Math.abs(d / NV.rmse * 100).toFixed(1)}%)</text>`
+                const y = 6 + i * rh, x = X(d), ps = d >= 0, sg = ps ? "+" : "−", t = k === activeBest() ? " (best)" : k === FULL ? " (proposed)" : "";
+                g += `<text x="${L - 12}" y="${y + 14}" text-anchor="end" style="fill:var(--ink)">${n}<tspan style="fill:var(--muted)">${t}</tspan></text><rect x="${Math.min(c, x)}" y="${y + 3}" width="${Math.max(Math.abs(x - c), 2)}" height="16" rx="2" style="fill:${k === FULL ? "var(--model)" : "var(--cmp)"}"/><text x="${ps ? x + 6 : x - 6}" y="${y + 15}" text-anchor="${ps ? "start" : "end"}">${sg}${Math.abs(d).toFixed(2)} (${sg}${Math.abs(d / nv.rmse * 100).toFixed(1)}%)</text>`
             });
             g += `<text x="${c - 8}" y="${H - 6}" text-anchor="end">← better than baseline</text><text x="${c + 8}" y="${H - 6}">worse than baseline →</text>`;
-            $("#dv").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="RMSE difference versus repeat yesterday">${g}</svg><div class="leg"><span><i style="background:var(--model)"></i>Proposed full model</span><span><i style="background:var(--cmp)"></i>Other input combinations</span><span>Baseline RMSE Rs ${NV.rmse.toFixed(2)}</span></div>`
+            $("#dv").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="RMSE difference versus repeat yesterday">${g}</svg><div class="leg"><span><i style="background:var(--model)"></i>Proposed full model</span><span><i style="background:var(--cmp)"></i>Other input combinations</span><span>Baseline RMSE Rs ${nv.rmse.toFixed(2)}</span></div>`
         }
         function renderWf() {
-            const r = cur(); $("#wfh").textContent = r[1];
-            $("#ws").innerHTML = [["Walk-forward MAPE", r[4].toFixed(2) + "%"], ["Right direction", r[6].toFixed(1) + "%"], ["Beat baseline", r[7] + " of 9"]].map(([l, v]) => `<div class="stat"><div class="sl">${l}</div><div class="sv">${v}</div></div>`).join("");
+            if (S.stock !== "UBL" && !S.dashboard) {
+                $("#wfh").textContent = "Stock evaluation unavailable";
+                $("#ws").innerHTML = "";
+                $("#wf").textContent = "No walk-forward data is available.";
+                return;
+            }
+            const r = cur(), beatTotal = S.dashboard ? S.dashboard.walk_forward.iterations.length : 9;
+            $("#wfh").textContent = r[1];
+            $("#ws").innerHTML = [["Walk-forward MAPE", r[4].toFixed(2) + "%"], ["Right direction", r[6].toFixed(1) + "%"], ["Beat baseline", r[7] + " of " + beatTotal]].map(([l, v]) => `<div class="stat"><div class="sl">${l}</div><div class="sv">${v}</div></div>`).join("");
+            if (S.dashboard) {
+                const folds = S.dashboard.walk_forward.iterations;
+                if (!folds.length) {
+                    $("#wf").textContent = "No walk-forward folds are available.";
+                    return;
+                }
+                const W = 700, rh = 24, H = folds.length * rh + 20;
+                const g = folds.map((fold, i) => {
+                    const y = 4 + i * rh, x = 112, width = 560;
+                    const label = fold.test_start_date && fold.test_end_date
+                        ? `${fold.test_start_date} – ${fold.test_end_date}`
+                        : `${fold.test_days} test days`;
+                    return `<rect x="${x}" y="${y}" width="${width}" height="13" rx="2" style="fill:var(--model)"/><text x="4" y="${y + 11}">Fold ${fold.fold}</text><text x="${x + 8}" y="${y + 11}" style="fill:var(--ink)">${esc(label)}</text>`;
+                }).join("");
+                $("#wf").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Walk-forward test folds">${g}</svg>`;
+                return;
+            }
             let g = ""; const N = 1127, sx = v => 6 + v / N * 688; for (let k = 0; k < 9; k++) { const s = 950 + 21 * k, y = 4 + k * 20, n = Math.min(21, N - s); g += `<rect x="${sx(s - 950)}" y="${y}" width="${sx(950) - sx(0)}" height="12" rx="2" style="fill:var(--base)" opacity=".45"/><rect x="${sx(s)}" y="${y}" width="${Math.max(sx(n) - sx(0), 3)}" height="12" rx="2" style="fill:var(--model)"/><text x="${sx(s - 950) + 8}" y="${y + 10}">Fold ${k + 1}</text>` }
             $("#wf").innerHTML = `<svg viewBox="0 0 700 186" role="img" aria-label="Nine walk-forward folds on a sliding window">${g}</svg>`
         }
         function renderTb() {
             const f = (v, u = "%") => v.toFixed(2) + u;
-            $("#tb").innerHTML = `<thead><tr><th>Inputs</th><th class="n">Fixed split MAPE</th><th class="n">Walk-forward MAPE</th><th class="n">Walk-forward RMSE</th><th class="n">Right direction</th><th class="n">Months beating baseline</th></tr></thead><tbody>`
-                + CFG.map(r => `<tr class="${r[0] === S.inp ? "sel" : ""}"><td><i class="dot" style="background:${r[0] === FULL ? "var(--model)" : "var(--cmp)"}"></i>${r[1]}${badge(r[0])}</td><td class="n">${f(r[3])}</td><td class="n">${f(r[4])}</td><td class="n">Rs ${f(r[5], "")}</td><td class="n">${r[6].toFixed(1)}%</td><td class="n">${r[7]} of 9</td></tr>`).join("")
-                + `</tbody><tfoot><tr><td><i class="dot" style="background:var(--base)"></i>Repeat yesterday (no model)</td><td class="n">${f(NV.mape)}</td><td class="n">${f(NV.mape)}</td><td class="n">Rs ${f(NV.rmse, "")}</td><td class="n">n/a</td><td class="n">n/a</td></tr></tfoot>`
+            if (S.stock !== "UBL" && !S.dashboard) {
+                $("#tb").innerHTML = "<tbody><tr><td>Stock evaluation is unavailable.</td></tr></tbody>";
+                return;
+            }
+            const nv = activeBaseline(), beatLabel = S.dashboard ? "Folds beating baseline" : "Months beating baseline", beatTotal = S.dashboard ? S.dashboard.walk_forward.iterations.length : 9;
+            $("#tb").innerHTML = `<thead><tr><th>Inputs</th><th class="n">Fixed split MAPE</th><th class="n">Walk-forward MAPE</th><th class="n">Walk-forward RMSE</th><th class="n">Right direction</th><th class="n">${beatLabel}</th></tr></thead><tbody>`
+                + activeRows().map(r => `<tr class="${r[0] === S.inp ? "sel" : ""}"><td><i class="dot" style="background:${r[0] === FULL ? "var(--model)" : "var(--cmp)"}"></i>${r[1]}${badge(r[0])}</td><td class="n">${f(r[3])}</td><td class="n">${f(r[4])}</td><td class="n">Rs ${f(r[5], "")}</td><td class="n">${r[6].toFixed(1)}%</td><td class="n">${r[7]} of ${beatTotal}</td></tr>`).join("")
+                + `</tbody><tfoot><tr><td><i class="dot" style="background:var(--base)"></i>Repeat yesterday (no model)</td><td class="n">${f(nv.mape)}</td><td class="n">${f(nv.mape)}</td><td class="n">Rs ${f(nv.rmse, "")}</td><td class="n">n/a</td><td class="n">n/a</td></tr></tfoot>`
         }
         function renderAll() {
             renderKpis(); renderChart(); renderWf(); renderTb();
+            if (S.dashboard) {
+                const rows = activeRows(), nv = activeBaseline(), gap = Math.min(...rows.map(row => row[5] - nv.rmse));
+                $("#honest-takeaway").innerHTML = `<b>Historical ${esc(S.stock)} backtest:</b> ${gap < 0 ? "At least one model beat" : "No model beat"} the repeat-yesterday RMSE baseline (best difference Rs ${gap.toFixed(2)}). Predictions are historical, not live.`;
+                $("#wf-legend").textContent = "Each bar represents the test period for one walk-forward fold.";
+                $("#method").textContent = `Historical ${S.stock} research dashboard. Predictions are walk-forward backtest results, not live forecasts; results are for research only and are not investment advice.`;
+            } else if (S.stock === "UBL") {
+                $("#honest-takeaway").innerHTML = '<b>Honest takeaway:</b> no input combination beat “repeat yesterday”. Price-only came closest, so this is the baseline to improve in FYP-II.';
+                $("#wf-legend").innerHTML = '<span><i style="background:var(--base)"></i>Learns from (sliding window)</span><span><i style="background:var(--model)"></i>Tested, one day ahead</span>';
+                $("#method").textContent = "Historical UBL research dashboard. The prediction chart is illustrative, not live; results are for research only and are not investment advice.";
+            } else {
+                $("#honest-takeaway").innerHTML = `<b>${esc(S.stock)} evaluation:</b> ${esc(S.dashboardError || "Loading historical results…")}`;
+                $("#wf-legend").textContent = "Walk-forward fold data will appear when available.";
+                $("#method").textContent = `Historical ${S.stock} research dashboard. Results are for research only and are not investment advice.`;
+            }
             document.querySelectorAll("#inp button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.inp));
             document.querySelectorAll("#view button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S.view));
             document.querySelectorAll("#win button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.w) === String(S.win)))
@@ -1003,7 +1096,7 @@
         /* ---------- extra sections: same endpoints as ubl-client.js, sample data when the API is unreachable ---------- */
         const API = (window.UBL_API_BASE || "http://127.0.0.1:8000").replace(/\/api\/?$/, "").replace(/\/$/, "") + "/api";
         async function get(p, q = {}) { const u = new URL(API + p); Object.entries(q).forEach(([k, v]) => v !== undefined && v !== null && v !== "" && u.searchParams.set(k, v)); const r = await fetch(u); const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || b.detail || r.statusText); return b }
-        async function load(fn, sample) { try { return { d: await fn(), live: true } } catch (e) { return { d: sample, live: false } } }
+        async function load(fn, sample = []) { try { return { d: await fn(), live: true } } catch (e) { console.warn("Dashboard API request failed:", e); return { d: sample, live: false } } }
         const tg = (id, live, txt) => { $(id).innerHTML = live ? '<span class="tag live">live data</span>' : `<span class="tag">${txt || "sample data"}</span>` };
         const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
         const ema = (a, n) => { const k = 2 / (n + 1); let e = a[0]; return a.map(v => e = v * k + e * (1 - k)) };
@@ -1014,27 +1107,66 @@
             series.forEach(s => { g += `<polyline fill="none" style="stroke:${s.c}" stroke-width="${s.w || 1.8}" ${s.d ? 'stroke-dasharray="5 4"' : ""} points="${s.v.map((v, i) => X(i) + "," + Y(v)).join(" ")}"/>` + (pts ? s.v.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="4" style="fill:${s.c}"/>`).join("") : "") });
             el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${g}</svg>`
         }
-        function renderHz() { lc($("#hz"), ["1 trading day", "5 trading days", "10 trading days"], [{ v: [1.944, 4.704, 6.552], c: "var(--base)", d: 1 }, { v: [2.146, 5.37, 9.051], c: "var(--model)" }, { v: [2.038, 5.554, 7.807], c: "var(--cmp)" }], v => v.toFixed(1) + "%", 1) }
+        function renderHz() { if (S.stock !== "UBL") { $("#hz").textContent = "Multi-horizon forecasts are not available for this stock; only one-day walk-forward results are provided."; return; } lc($("#hz"), ["1 trading day", "5 trading days", "10 trading days"], [{ v: [1.944, 4.704, 6.552], c: "var(--base)", d: 1 }, { v: [2.146, 5.37, 9.051], c: "var(--model)" }, { v: [2.038, 5.554, 7.807], c: "var(--cmp)" }], v => v.toFixed(1) + "%", 1) }
         async function loadMarket() {
-            const s = await load(async () => { const [p, t] = await Promise.all([get("/price", { stock: S.stock }), get("/technical", { stock: S.stock })]); const T = Object.fromEntries(t.map(x => [x.DATE, x])); return p.map(x => ({ d: x.DATE, c: x.CLOSE, a: T[x.DATE]?.EMA_12, b: T[x.DATE]?.EMA_26 })).filter(x => x.b != null) }, (() => { const c = DEMO.map(x => x.a), a = ema(c, 12), b = ema(c, 26); return DEMO.map((x, i) => ({ d: x.d, c: c[i], a: a[i], b: b[i] })) })());
-            tg("#mt", s.live); const d = s.d; lc($("#mk"), d.map(x => x.d.slice(2, 7)), [{ v: d.map(x => x.c), c: "var(--ink)", w: 2 }, { v: d.map(x => x.a), c: "var(--model)" }, { v: d.map(x => x.b), c: "var(--cmp)" }], v => v.toFixed(0))
+            const demo = S.stock === "UBL" ? (() => { const c = DEMO.map(x => x.a), a = ema(c, 12), b = ema(c, 26); return DEMO.map((x, i) => ({ d: x.d, c: c[i], a: a[i], b: b[i] })) })() : [];
+            const s = await load(async () => { const [p, t] = await Promise.all([get("/price", { stock: S.stock }), get("/technical", { stock: S.stock })]); const T = Object.fromEntries(t.map(x => [x.DATE, x])); return p.map(x => ({ d: x.DATE, c: x.CLOSE, a: T[x.DATE]?.EMA_12, b: T[x.DATE]?.EMA_26 })).filter(x => x.b != null) }, demo);
+            tg("#mt", s.live, s.d.length ? "sample data · API unavailable" : "data unavailable");
+            if (!s.d.length) { $("#mk").textContent = "Price or technical data is unavailable."; return; }
+            const d = s.d; lc($("#mk"), d.map(x => x.d.slice(2, 7)), [{ v: d.map(x => x.c), c: "var(--ink)", w: 2 }, { v: d.map(x => x.a), c: "var(--model)" }, { v: d.map(x => x.b), c: "var(--cmp)" }], v => v.toFixed(0))
         }
         async function loadFund() {
-            const s = await load(() => get("/fundamentals", { stock: S.stock }), [["Quarter", "Revenue", "Net income", "EPS"], ...[1, 2, 3, 4, 5, 6].map(i => ["Quarter " + i, 100 + i * 5, 20 + i, (2 + i / 10).toFixed(2)])].map((r, i, a) => i ? Object.fromEntries(r.map((v, j) => [a[0][j], v])) : null).slice(1));
-            tg("#ft", s.live, "sample data · placeholder values"); const k = Object.keys(s.d[0] || {}).slice(0, 7), r = s.d.slice(-8);
+            const demo = S.stock === "UBL" ? [["Quarter", "Revenue", "Net income", "EPS"], ...[1, 2, 3, 4, 5, 6].map(i => ["Quarter " + i, 100 + i * 5, 20 + i, (2 + i / 10).toFixed(2)])].map((r, i, a) => i ? Object.fromEntries(r.map((v, j) => [a[0][j], v])) : null).slice(1) : [];
+            const s = await load(() => get("/fundamentals", { stock: S.stock }), demo);
+            tg("#ft", s.live, s.d.length ? "sample data · API unavailable" : "data unavailable"); const k = Object.keys(s.d[0] || {}).slice(0, 7), r = s.d.slice(-8);
+            if (!r.length) { $("#fu").innerHTML = "<tbody><tr><td>Fundamental data is unavailable for this stock.</td></tr></tbody>"; return; }
             $("#fu").innerHTML = `<thead><tr>${k.map((c, i) => `<th class="${i ? "n" : ""}">${esc(c)}</th>`).join("")}</tr></thead><tbody>${r.map(x => `<tr>${k.map((c, i) => `<td class="${i ? "n" : ""}">${esc(x[c])}</td>`).join("")}</tr>`).join("")}</tbody>`
         }
         async function loadNews() {
             const q = rng(11), sd = Array.from({ length: 40 }, (_, i) => ({ d: DEMO[i * 4].d, s: (q() - .45) * 1.1, n: 1 + Math.floor(q() * 4) }));
-            const a = await load(async () => (await get("/news/daily", { stock: S.stock })).map(r => ({ d: r.DATE || r.date, s: r.sentiment ?? r.mean_sentiment ?? r.sentiment_mean, n: r.n ?? r.count ?? r.n_articles })), sd);
-            const h = await load(async () => (await get("/news/articles", { limit: 15, stock: S.stock })).map(x => ({ t: x.title, src: x.source, d: x.date || x.DATE || x.pub_date, s: x.sentiment ?? x.score, u: x.url })), [1, 2, 3, 4, 5].map(i => ({ t: "Sample headline " + i, src: "Source", d: DEMO[i * 30].d, s: (q() - .5) })));
-            tg("#nt", a.live && h.live); const d = a.d, W = 700, H = 200, bw = (W - 52) / d.length; let g = `<line class="gl" x1="46" x2="${W - 6}" y1="${H / 2}" y2="${H / 2}" style="stroke:var(--muted)"/><text x="40" y="14" text-anchor="end">+1</text><text x="40" y="${H - 4}" text-anchor="end">−1</text>`;
+            const sampleArticles = S.stock === "UBL" ? [1, 2, 3, 4, 5].map(i => ({ t: "Sample headline " + i, src: "Source", d: DEMO[i * 30].d, s: (q() - .5) })) : [];
+            const a = await load(async () => (await get("/news/daily", { stock: S.stock })).map(r => ({ d: r.DATE || r.date, s: r.sentiment ?? r.mean_sentiment ?? r.sentiment_mean ?? r.sent_mean, n: r.n ?? r.count ?? r.n_articles })), S.stock === "UBL" ? sd : []);
+            const h = await load(async () => (await get("/news/articles", { limit: 15, stock: S.stock })).map(x => ({ t: x.title, src: x.source, d: x.date || x.DATE || x.pub_date, s: x.sentiment ?? x.score, u: x.url })), sampleArticles);
+            tg("#nt", a.live && h.live, a.d.length || h.d.length ? "sample data · API unavailable" : "data unavailable");
+            const d = a.d, W = 700, H = 200, bw = d.length ? (W - 52) / d.length : 0; let g = `<line class="gl" x1="46" x2="${W - 6}" y1="${H / 2}" y2="${H / 2}" style="stroke:var(--muted)"/><text x="40" y="14" text-anchor="end">+1</text><text x="40" y="${H - 4}" text-anchor="end">−1</text>`;
             d.forEach((x, i) => { const v = Math.max(-1, Math.min(1, x.s)), hh = Math.abs(v) * (H / 2 - 8); g += `<rect x="${46 + i * bw + 1}" y="${v >= 0 ? H / 2 - hh : H / 2}" width="${Math.max(bw - 2, 2)}" height="${hh}" style="fill:${v >= 0 ? "var(--model)" : "var(--base)"}"/>` });
-            $("#ns").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily news sentiment">${g}</svg>`;
-            $("#hl").innerHTML = h.d.map(x => `<div><span>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)}<br><small class="ch">${esc(x.src)} · ${esc(x.d)}</small></span><b>${x.s >= 0 ? "+" : "−"}${Math.abs(x.s).toFixed(2)}</b></div>`).join("")
+            $("#ns").innerHTML = d.length ? `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Daily news sentiment">${g}</svg>` : "News sentiment data is unavailable.";
+            $("#hl").innerHTML = h.d.length ? h.d.map(x => `<div><span>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)}</a>` : esc(x.t)}<br><small class="ch">${esc(x.src)} · ${esc(x.d)}</small></span><b>${Number(x.s) >= 0 ? "+" : "−"}${Math.abs(Number(x.s) || 0).toFixed(2)}</b></div>`).join("") : "No scored headlines are available."
+        }
+        async function loadStockDashboard() {
+            S.dashboard = null;
+            S.dashboardError = null;
+            if (S.stock === "UBL") {
+                renderAll();
+                return;
+            }
+            renderAll();
+            try {
+                S.dashboard = await get(`/dashboard/${encodeURIComponent(S.stock)}`);
+            } catch (error) {
+                console.error(`Unable to load ${S.stock} dashboard:`, error);
+                const endpoint = `${API}/dashboard/${encodeURIComponent(S.stock)}`;
+                const detail = error instanceof Error ? error.message : String(error);
+                S.dashboardError = `Request to ${endpoint} failed: ${detail}. Start the artifact-backed API from the project root with "python -m uvicorn ubl_api:app --reload --port 8000".`;
+            }
+            renderAll();
+        }
+        async function loadCurrentStock() {
+            await loadStockDashboard();
+            renderHz();
+            await Promise.all([loadMarket(), loadFund(), loadNews()]);
+            await Promise.all([loadFind(), loadCatalog()]);
         }
         async function loadFind() {
-            const dmin = Math.min(...CFG.map(r => r[5] - NV.rmse)), b = CFG.find(r => r[0] === best), own = { summary: ["Test period: 13 Oct 2025 – 30 Jun 2026, next-day close", `${CFG.length} input combinations compared`, `Best features: ${b[1]} (${b[7]} of 9 months beat repeat yesterday)`, `None beat repeat yesterday on RMSE: closest is Rs ${dmin.toFixed(2)} worse`], limitations: ["Walk-forward results are a single run", "Feature importance has not been computed", "Multi-horizon results exist for price-only inputs only", "Price chart is a demo series until predictions are connected"] };
+            if (S.stock !== "UBL") {
+                tg("#fdt", !!S.dashboard, "results unavailable");
+                if (!S.dashboard) { $("#fd").innerHTML = esc(S.dashboardError || "Stock results are unavailable."); return; }
+                const rows = activeRows(), nv = activeBaseline(), b = rows.find(row => row[0] === activeBest()), bestGap = Math.min(...rows.map(row => row[5] - nv.rmse));
+                const first = S.dashboard.predictions[0]?.date, predictions = S.dashboard.predictions, last = predictions[predictions.length - 1]?.date;
+                $("#fd").innerHTML = `<h4>Summary</h4><li>${esc(S.stock)} walk-forward period: ${esc(first)} to ${esc(last)}</li><li>${rows.length} model configurations compared</li><li>Best by folds beating the naive baseline: ${esc(b[1])} (${b[7]} of ${S.dashboard.walk_forward.iterations.length} folds)</li><li>${bestGap >= 0 ? "No model beat" : "At least one model beat"} the repeat-yesterday RMSE baseline (best difference Rs ${bestGap.toFixed(2)})</li><h4>Limitations</h4><li>Only one-day walk-forward predictions are available.</li><li>Multi-horizon forecasts and feature importance are not available.</li>${S.dashboard.missing_outputs.map(file => `<li>Missing output: ${esc(file)}</li>`).join("")}`;
+                return;
+            }
+            const dmin = Math.min(...CFG.map(r => r[5] - NV.rmse)), b = CFG.find(r => r[0] === activeBest()), own = { summary: ["Test period: 13 Oct 2025 – 30 Jun 2026, next-day close", `${CFG.length} input combinations compared`, `Best features: ${b[1]} (${b[7]} of 9 months beat repeat yesterday)`, `None beat repeat yesterday on RMSE: closest is Rs ${dmin.toFixed(2)} worse`], limitations: ["Walk-forward results are a single run", "Feature importance has not been computed", "Multi-horizon results exist for price-only inputs only", "Price chart is a demo series until predictions are connected"] };
             const s = await load(() => get("/findings"), own); tg("#fdt", s.live, "built from the experiment table"); const d = s.d, L = (t, a) => Array.isArray(a) && a.length ? `<h4>${t}</h4>${a.map(x => `<li>${esc(typeof x === "string" ? x : x.text || x.title || JSON.stringify(x))}</li>`).join("")}` : "";
             $("#fd").innerHTML = L("Summary", d.summary) + L("Observations", d.observations) + L("Limitations", d.limitations) || "<li>No findings returned.</li>"
         }
@@ -1043,8 +1175,8 @@
         async function loadStocks() {
             const s = await load(() => get("/stocks"), [
                 { symbol: "UBL", name: "United Bank Limited", available: true },
-                { symbol: "MARI", name: "Mari Energies Limited", available: false },
-                { symbol: "MEBL", name: "Meezan Bank Limited", available: false }
+                { symbol: "MARI", name: "Mari Energies Limited", available: true },
+                { symbol: "MEBL", name: "Meezan Bank Limited", available: true }
             ]);
             const stocks = s.d.filter(stock => stock.available);
             $("#stock-select").innerHTML = stocks.map(stock =>
@@ -1053,7 +1185,22 @@
             if (!stocks.some(stock => stock.symbol === S.stock) && stocks[0]) S.stock = stocks[0].symbol;
             $("#stock-select").value = S.stock;
         }
-        async function loadCatalog() { const s = await load(() => get("/datasets"), SAMPLE_DS); DS.live = s.live; tg("#dt", s.live); $("#dsel").innerHTML = s.d.map(d => `<option value="${esc(d.id)}">${esc(d.ticker)} · ${esc(d.label)} (${(d.rows || 0).toLocaleString()} rows)</option>`).join(""); DS.id = $("#dsel").value; await loadPage() }
+        async function loadCatalog() {
+            const s = await load(() => get("/datasets"), SAMPLE_DS), datasets = s.d.filter(dataset => dataset.ticker === S.stock);
+            DS.live = s.live;
+            tg("#dt", s.live, "data catalog unavailable");
+            $("#dsel").innerHTML = datasets.map(d => `<option value="${esc(d.id)}">${esc(d.ticker)} · ${esc(d.label)} (${(d.rows || 0).toLocaleString()} rows)</option>`).join("");
+            DS.id = $("#dsel").value;
+            if (!datasets.length) {
+                DS.live = false;
+                $("#dx").innerHTML = `<tbody><tr><td>No datasets are available for ${esc(S.stock)}.</td></tr></tbody>`;
+                $("#dpg").textContent = "";
+                $("#ddl").disabled = true;
+                return;
+            }
+            DS.page = 1;
+            await loadPage();
+        }
         const dp = () => ({
             search: $("#dq").value.trim(),
             search_column: $("#dsearchcol").value,
@@ -1067,8 +1214,9 @@
         });
         async function loadPage() {
             const q = dp(), size = 10; let cols, rows, total;
-            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.filtered_count ?? d.row_count ?? d.total ?? d.total_rows ?? rows.length; const columnInfo = d.columns || []; const textColumns = columnInfo.filter(c => c.type === "text").map(c => c.name); const numericColumns = columnInfo.filter(c => c.type === "number").map(c => c.name); $("#dsearchcol").innerHTML = `<option value="">All text columns</option>` + textColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dnumcol").innerHTML = `<option value="">Select column</option>` + numericColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dsort").innerHTML = `<option value="">No sorting</option>` + cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); } catch (e) { DS.live = false; return loadPage() } }
-            else { cols = ["DATE", "CLOSE", "PREV_CLOSE"]; let all = DEMO.map(x => [x.d, x.a.toFixed(2), x.n.toFixed(2)]).filter(r => (!q.search || r.join(" ").includes(q.search)) && (!q.date_from || r[0] >= q.date_from) && (!q.date_to || r[0] <= q.date_to)); total = all.length; rows = all.slice((DS.page - 1) * size, DS.page * size) }
+            if (DS.live) { try { const d = await get(`/datasets/${encodeURIComponent(DS.id)}`, { ...q, page: DS.page, page_size: size }); cols = (d.columns || []).map(c => c.name ?? c); rows = (d.rows || d.data || []).map(r => Array.isArray(r) ? r : cols.map(c => r[c])); total = d.filtered_count ?? d.row_count ?? d.total ?? d.total_rows ?? rows.length; const columnInfo = d.columns || []; const textColumns = columnInfo.filter(c => c.type === "text").map(c => c.name); const numericColumns = columnInfo.filter(c => c.type === "number").map(c => c.name); $("#dsearchcol").innerHTML = `<option value="">All text columns</option>` + textColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dnumcol").innerHTML = `<option value="">Select column</option>` + numericColumns.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); $("#dsort").innerHTML = `<option value="">No sorting</option>` + cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""); } catch (e) { console.error("Dataset request failed:", e); DS.live = false; $("#dx").innerHTML = `<tbody><tr><td>Unable to load ${esc(DS.id)}.</td></tr></tbody>`; $("#dpg").textContent = ""; $("#ddl").disabled = true; return; } }
+            else if (S.stock === "UBL") { cols = ["DATE", "CLOSE", "PREV_CLOSE"]; let all = DEMO.map(x => [x.d, x.a.toFixed(2), x.n.toFixed(2)]).filter(r => (!q.search || r.join(" ").includes(q.search)) && (!q.date_from || r[0] >= q.date_from) && (!q.date_to || r[0] <= q.date_to)); total = all.length; rows = all.slice((DS.page - 1) * size, DS.page * size) }
+            else { $("#dx").innerHTML = "<tbody><tr><td>No sample data is provided for this stock.</td></tr></tbody>"; $("#dpg").textContent = ""; $("#ddl").disabled = true; return; }
             DS.pages = Math.max(1, Math.ceil(total / size)); $("#dx").innerHTML = `<thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody>`;
             $("#dpg").textContent = `Page ${DS.page} of ${DS.pages} · ${total.toLocaleString()} rows`; $("#dprev").disabled = DS.page <= 1; $("#dnext").disabled = DS.page >= DS.pages; $("#ddl").disabled = !DS.live
         }
@@ -1077,10 +1225,8 @@
         $("#stock-select").onchange = () => {
             S.stock = $("#stock-select").value;
             document.querySelector(".bs").textContent = `Next-day close forecasting for ${S.stock}`;
-            loadMarket();
-            loadFund();
-            loadNews();
-            loadCatalog();
+            S.win = "full";
+            loadCurrentStock();
         };
         const savedTheme = localStorage.getItem("psx-theme");
         if (savedTheme === "dark") document.documentElement.dataset.theme = "dark";
@@ -1094,8 +1240,11 @@
         };
         loadStocks().then(() => {
             document.querySelector(".bs").textContent = `Next-day close forecasting for ${S.stock}`;
+            return loadCurrentStock();
+        }).catch(error => {
+            console.error("Unable to initialize the selected stock:", error);
         });
-        renderDv(); renderAll(); renderHz(); loadMarket(); loadFund(); loadNews(); loadFind(); loadCatalog();
+        renderDv(); renderAll(); renderHz();
     </script>
 </body>
 

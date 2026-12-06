@@ -111,7 +111,47 @@ def test_mari_price_reads_the_mari_source_file_only(monkeypatch):
     }]
 
 
-def test_mari_dashboard_uses_its_own_walk_forward_and_ablation_artifacts(monkeypatch, tmp_path):
+def test_mebl_price_uses_actuals_from_its_walk_forward_artifact(monkeypatch):
+    predictions = pd.DataFrame({
+        "Model": ["Price", "Price"],
+        "DATE": pd.to_datetime(["2025-10-13", "2025-10-14"]),
+        "prev_close": [430.0, 435.0],
+        "actual": [435.0, 440.0],
+    })
+    monkeypatch.setattr(
+        ubl_data,
+        "_stock_artifact",
+        lambda stock, key: predictions if (stock, key) == ("MEBL", "wf_predictions") else pytest.fail((stock, key)),
+    )
+
+    result = ubl_data.get_price(stock="MEBL")
+
+    assert result == [
+        {"DATE": "2025-10-13", "CLOSE": 435.0, "PREV_CLOSE": 430.0},
+        {"DATE": "2025-10-14", "CLOSE": 440.0, "PREV_CLOSE": 435.0},
+    ]
+
+
+def test_technical_ema_is_derived_when_stock_indicator_artifact_is_missing(monkeypatch, tmp_path):
+    monkeypatch.setitem(ubl_data.STOCK_ARTIFACT_DIRS, "MARI", tmp_path)
+    monkeypatch.setattr(
+        ubl_data,
+        "get_price",
+        lambda stock: [
+            {"DATE": "2026-01-01", "CLOSE": 10.0},
+            {"DATE": "2026-01-02", "CLOSE": 20.0},
+        ],
+    )
+
+    result = ubl_data.get_technical(stock="MARI")
+
+    assert [row["DATE"] for row in result] == ["2026-01-01", "2026-01-02"]
+    assert result[-1]["EMA_12"] > result[0]["EMA_12"]
+    assert result[-1]["EMA_26"] > result[0]["EMA_26"]
+
+
+@pytest.mark.parametrize("stock", ["MARI", "MEBL"])
+def test_stock_dashboard_uses_its_own_walk_forward_and_ablation_artifacts(monkeypatch, tmp_path, stock):
     models = ["All-4 fused"]
     artifacts = {
         "wf_predictions": pd.DataFrame({
@@ -161,20 +201,22 @@ def test_mari_dashboard_uses_its_own_walk_forward_and_ablation_artifacts(monkeyp
         }),
     }
 
-    monkeypatch.setattr(ubl_dashboard.d, "get_models", lambda stock: models)
+    monkeypatch.setattr(ubl_dashboard.d, "get_models", lambda ticker: models)
     monkeypatch.setattr(
         ubl_dashboard.d,
         "_stock_artifact",
-        lambda stock, key: artifacts[key] if stock == "MARI" else pytest.fail(stock),
+        lambda ticker, key: artifacts[key] if ticker == stock else pytest.fail(ticker),
     )
-    monkeypatch.setitem(ubl_dashboard.d.STOCK_ARTIFACT_DIRS, "MARI", tmp_path)
+    monkeypatch.setitem(ubl_dashboard.d.STOCK_ARTIFACT_DIRS, stock, tmp_path)
 
-    result = ubl_dashboard.get_dashboard("MARI")
+    result = ubl_dashboard.get_dashboard(stock)
 
     assert result["data_status"] == "REAL_EXPERIMENT_ARTIFACTS"
+    assert result["stock"] == stock
     assert result["selected_model"] == "All-4 fused"
     assert len(result["predictions"]) == 3
     assert result["predictions"][0]["actual"] == 11.0
+    assert result["ablation"][0]["walk_forward_beating_folds"] == 2
     assert result["ablation"][0]["features"] == (
         "Price + Technical indicators + Fundamental features + News features"
     )
@@ -185,5 +227,5 @@ def test_mari_dashboard_uses_its_own_walk_forward_and_ablation_artifacts(monkeyp
 
 
 def test_hbl_dashboard_filler_is_removed():
-    with pytest.raises(ValueError, match="UBL and MARI"):
+    with pytest.raises(ValueError, match="Choose UBL, MARI or MEBL"):
         ubl_dashboard.get_dashboard("HBL")

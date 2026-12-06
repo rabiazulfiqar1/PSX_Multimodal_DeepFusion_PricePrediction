@@ -21,7 +21,7 @@ def _get_stock_dashboard(stock: str, model: str | None = None) -> dict:
     predictions_frame = d._stock_artifact(stock, "wf_predictions")
     model_predictions = predictions_frame[predictions_frame["Model"] == model].sort_values("DATE")
     if model_predictions.empty:
-        raise ValueError(f"No MARI walk-forward predictions are available for '{model}'.")
+        raise ValueError(f"No {stock} walk-forward predictions are available for '{model}'.")
 
     ablation_raw = d._stock_artifact(stock, "ablation_raw")
     test_metrics = (
@@ -32,6 +32,11 @@ def _get_stock_dashboard(stock: str, model: str | None = None) -> dict:
     ablation_table = d._stock_artifact(stock, "ablation_table").set_index("Model")
     walk_forward = d._stock_artifact(stock, "wf_raw").set_index("Model")
     walk_forward_table = d._stock_artifact(stock, "wf_table")
+    all_folds = d._stock_artifact(stock, "wf_folds")
+    folds_beating_naive = {
+        model_name: int((model_folds["MAE"] < model_folds["Naive_MAE"]).sum())
+        for model_name, model_folds in all_folds.groupby("Model")
+    }
     feature_names = {
         "price": "Price",
         "tech": "Technical indicators",
@@ -69,10 +74,10 @@ def _get_stock_dashboard(stock: str, model: str | None = None) -> dict:
             "walk_forward_rmse": float(walk_forward.loc[name, "RMSE"]),
             "walk_forward_mape": float(walk_forward.loc[name, "MAPE"]),
             "directional_accuracy": float(walk_forward.loc[name, "Dir. acc."]),
+            "walk_forward_beating_folds": folds_beating_naive.get(name, 0),
         })
 
-    folds = d._stock_artifact(stock, "wf_folds")
-    folds = folds[folds["Model"] == model].sort_values("fold")
+    folds = all_folds[all_folds["Model"] == model].sort_values("fold")
     iterations = []
     sample_index = 0
     for _, fold in folds.iterrows():
@@ -153,7 +158,7 @@ def get_dashboard(stock: str = "UBL", model: str | None = None) -> dict:
     if stock in {"MARI", "MEBL"}:
         return _get_stock_dashboard(stock, model)
     if stock != "UBL":
-        raise ValueError(f"No data for '{stock}' yet. UBL and MARI are available; MEBL support is included.")
+        raise ValueError(f"Unknown stock '{stock}'. Choose UBL, MARI or MEBL.")
 
     # Samples that passed the notebook's quality filters, in time order.
     fused = d._artifact("fused")

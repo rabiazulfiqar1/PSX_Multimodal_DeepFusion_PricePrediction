@@ -16,6 +16,8 @@ async function get(path, params = {}) {
 
 export const ubl = {
   health: () => get("/health"),
+  stocks: () => get("/stocks"),
+  dashboard: (stock = "UBL", model) => get(`/dashboard/${encodeURIComponent(stock)}`, { model }),
 
   // dataset
   info: () => get("/dataset/info"),

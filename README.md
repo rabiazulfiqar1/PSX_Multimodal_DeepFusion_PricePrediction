@@ -38,15 +38,19 @@ The feature branches provide modality-specific baselines and development history
 
 ## PSX Forecast Lab dashboard
 
-The dashboard uses the local artifact-backed API in `ubl_api.py`; it does not use the illustrative filler API in `backend/main.py`.
+The dashboard uses the local artifact-backed API in `ubl_api.py`; it does not use the illustrative filler API in `backend/main.py`. Use a project virtual environment so the API's FastAPI and Starlette versions stay compatible. From the repository root in PowerShell:
 
-1. Start the API from the repository root with `uvicorn ubl_api:app --reload --port 8000`.
-2. In a second terminal, serve the frontend with `python -m http.server 5500 --directory frontend`.
-3. Open `http://127.0.0.1:5500`.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r backend\requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn ubl_api:app --reload --port 8000
+```
 
-Dataset Explorer reads the CSVs under `data/raw` and the stock-specific artifact folders. UBL artifacts belong in `data/artifacts/UBL/`; MARI artifacts belong in `data/artifacts/MARI/`. The dashboard keeps UBL connected to its own data and offers MARI source prices, fundamentals, cleaned and scored news, ablation outputs, and walk-forward outputs from their respective files. Dataset Explorer supports column search, date and numeric filters, sorting, pagination, missing-value/date-coverage summaries, and filtered CSV downloads. The Findings page reports UBL and MARI results separately, alongside the saved direct-holdout UBL multi-horizon outputs from the price-, news-, and fundamentals-only branch notebooks.
+In a second terminal, serve the frontend with `python -m http.server 5500 --directory frontend`, then open `http://127.0.0.1:5500`.
 
-The branch notebooks' multi-horizon metrics are UBL-only modality experiments and are not results for the final fused model. The MARI walk-forward prediction file supports one-step historical evaluation only; it has no 5-, 10-, or 21-day prediction series and does not describe the training or validation windows. MARI's listed `article_emb.npy` and `wf_rolling_predictions.png` files are not present, and feature importance has not been computed. The dashboard labels these gaps rather than displaying synthetic values.
+Dataset Explorer reads the CSVs under `data/raw` and the stock-specific artifact folders. UBL, MARI, and MEBL are selectable in the dashboard. The stock-aware API endpoints accept a `stock` query parameter (for example, `/api/price?stock=MARI`), and `/api/dashboard/{stock}` returns each stock’s own model results. MARI uses its source price, fundamentals, and cleaned-news files plus its artifacts. MEBL currently has model artifacts and scored-news data but no raw OHLCV or fundamentals files; its price view uses actual closes from its walk-forward predictions, while unavailable fundamentals are explicitly shown as unavailable. Dataset Explorer supports column search, date and numeric filters, sorting, pagination, missing-value/date-coverage summaries, and filtered CSV downloads. Multi-horizon results are shown only for UBL.
+
+The branch notebooks' multi-horizon metrics are UBL-only modality experiments and are not results for the final fused model. MARI and MEBL walk-forward files support one-step historical evaluation only; they do not contain multi-day prediction series or describe the training and validation windows. Their `article_emb.npy` and `wf_rolling_predictions.png` outputs are not present, and feature importance has not been computed. The dashboard labels these gaps rather than displaying synthetic values.
 
 ## Final multimodal MLP window
 

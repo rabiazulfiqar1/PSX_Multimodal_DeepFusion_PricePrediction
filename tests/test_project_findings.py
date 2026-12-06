@@ -136,7 +136,16 @@ def test_dataset_catalog_includes_mari_sources_and_artifacts(monkeypatch):
         "mari-walk-forward-folds",
         "mari-walk-forward-raw",
         "mari-walk-forward-summary",
+        "mari-technical",
+        "mebl-price",
+        "mebl-technical",
+        "mebl-articles-scored",
+        "mebl-ablation-test",
+        "mebl-walk-forward-predictions",
     }.issubset({dataset["id"] for dataset in datasets})
     mari = next(dataset for dataset in datasets if dataset["id"] == "mari-price")
     assert mari["ticker"] == "MARI"
     assert mari["source"] == str(ubl_data.DATA_DIR)
+    mebl_price = next(dataset for dataset in datasets if dataset["id"] == "mebl-price")
+    assert mebl_price["ticker"] == "MEBL"
+    assert mebl_price["source"] == str(ubl_data.STOCK_ARTIFACT_DIRS["MEBL"])
