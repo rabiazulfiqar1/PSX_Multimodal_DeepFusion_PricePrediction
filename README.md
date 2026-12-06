@@ -85,7 +85,7 @@ Run the notebook in Jupyter or Kaggle after installing the required modeling and
 
 ## Notes
 
-- The target is the next trading day’s log return, not the next closing price directly.
+- The target is the next trading day’s log return, `ln(CLOSE[t+1] / CLOSE[t])`; a positive target indicates an increase. Implied next-day close is `CLOSE[t] * exp(predicted_return)`. The calculation and evaluation use the unrounded prediction; no rounding is applied before metrics are computed.
 - The chronological split is based on the date being predicted.
 - Fundamental and news joins are causal: only information available on or before the relevant trading day is used.
 - Input datasets and generated feature caches are not committed to this repository.
