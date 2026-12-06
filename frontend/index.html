@@ -741,7 +741,7 @@
             <div class="tf">
                 <div class="fl">Time frame</div>
                 <div class="tfb"><span><b>Test period</b> 13 Oct 2025 – 30 Jun 2026</span><span class="sep"></span><span
-                        class="f"><b>Horizon</b> 1 trading day</span></div>
+                    class="f"><b>Horizon</b> <span id="horizon-label">1 trading day</span></span></div>
             </div>
         </div>
         <nav class="tabs" role="tablist" aria-label="Dashboard sections">
@@ -761,10 +761,10 @@
                     <div class="card">
                         <div class="head">
                             <div class="ct">Predicted vs actual close<span class="tag" id="chart-tag">demo series</span></div>
-                            <div class="ch">Rs per share, next-day close</div>
+                            <div class="ch" id="chart-subtitle">Rs per share, 1-trading-day-ahead close</div>
                         </div>
                         <div id="chart"></div>
-                        <div class="leg"><span><i style="background:var(--ink)"></i>Actual</span><span><i
+                        <div class="leg" id="chart-legend"><span><i style="background:var(--ink)"></i>Actual</span><span><i
                                     style="background:var(--model)"></i>Model</span><span><i
                                     style="background:var(--base)"></i>Repeat yesterday</span></div>
                     </div>
@@ -773,10 +773,13 @@
                     <div class="card side">
                         <div>
                             <div class="fl">Horizon</div>
-                            <div class="seg"><button aria-pressed="true">1 day</button><button disabled>5
-                                    days</button><button disabled>10 days</button></div>
-                            <div class="fh">Only next-day predictions are shown here. Multi-horizon runs are price-only
-                                experiments.</div>
+                            <div class="seg" id="horizon-select" role="group" aria-label="Prediction horizon">
+                                <button type="button" data-horizon="1" aria-pressed="true">1 day</button>
+                                <button type="button" data-horizon="5" aria-pressed="false">5 days</button>
+                                <button type="button" data-horizon="10" aria-pressed="false">10 days</button>
+                            </div>
+                            <div class="fh" id="horizon-help">Select a horizon to view its UBL prediction results.</div>
+                            <div class="fh" id="horizon-status" role="status" aria-live="polite"></div>
                         </div>
                         <div>
                             <div class="fl">Chart window</div>
@@ -971,7 +974,11 @@
         function activeBest() {
             return [...activeRows()].sort((a, b) => b[7] - a[7] || a[5] - b[5])[0]?.[0];
         }
-        const S = { inp: "price", view: "wf", win: "full", stock: "UBL", dashboard: null, dashboardError: null };
+        const S = {
+            inp: "price", view: "wf", win: "full", stock: "UBL", horizon: 1,
+            dashboard: null, dashboardError: null, chartRows: null, chartLoading: false,
+            chartError: null, horizonRequest: 0
+        };
         /* DATA LAYER: swap for the API (ubl-client.js) when the backend is connected */
         function rng(s) { return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296 }
         const DEMO = (() => { const r = rng(7); let p = 375, d = new Date("2025-10-13T00:00:00Z"), o = []; while (o.length < 177) { const w = d.getUTCDay(); if (w && w < 6) { const q = p; p *= 1 + (r() - .5) * .045 + .0006; o.push({ d: d.toISOString().slice(0, 10), a: p, n: q, m: q * (1 + (r() - .5) * .014) }) } d = new Date(d.getTime() + 864e5) } return o })();
@@ -992,13 +999,44 @@
                 + kpi("c", "RMSE vs baseline", `${dr >= 0 ? "+" : "−"}Rs ${Math.abs(dr).toFixed(2)}`, `<span class="${dr > 0 ? "dn" : "upc"}">${Math.abs(dr / nv.rmse * 100).toFixed(1)}% ${dr > 0 ? "worse" : "better"}</span> · walk-forward`)
                 + kpi("d", beatLabel, `${r[7]} of ${beatTotal}`, beatSub)
         }
+        function renderHorizonControls() {
+            const plural = S.horizon === 1 ? "day" : "days";
+            $("#horizon-label").textContent = `${S.horizon} trading ${plural}`;
+            $("#chart-subtitle").textContent = `Rs per share, ${S.horizon}-trading-day-ahead close`;
+            document.querySelectorAll("#horizon-select button").forEach(button => {
+                const selected = Number(button.dataset.horizon) === S.horizon;
+                button.setAttribute("aria-pressed", String(selected));
+                button.disabled = S.stock !== "UBL" && Number(button.dataset.horizon) !== 1;
+            });
+            $("#horizon-help").textContent = S.stock === "UBL"
+                ? "The chart compares the available All-4 fused and Price+Tech+Fund results for the selected split."
+                : "Multi-horizon prediction artifacts are currently available for UBL only.";
+            $("#horizon-status").textContent = S.chartLoading
+                ? "Loading prediction results…"
+                : S.chartError
+                    ? `Unable to load horizon results: ${S.chartError}`
+                    : "";
+        }
         function renderChart() {
             if (S.stock !== "UBL" && !S.dashboard) {
                 $("#chart").textContent = S.dashboardError || "Loading stock results…";
                 $("#chart-tag").textContent = "unavailable";
                 return;
             }
-            let d = S.dashboard
+            if (S.stock === "UBL" && S.chartLoading) {
+                $("#chart").textContent = "Loading horizon predictions…";
+                $("#chart-tag").textContent = "loading";
+                return;
+            }
+            if (S.stock === "UBL" && S.horizon > 1 && S.chartError) {
+                $("#chart").textContent = "The selected horizon’s prediction data is unavailable.";
+                $("#chart-tag").textContent = "unavailable";
+                return;
+            }
+            const hasHorizonData = S.stock === "UBL" && Array.isArray(S.chartRows) && S.chartRows.length > 0;
+            let d = hasHorizonData
+                ? S.chartRows
+                : S.dashboard
                 ? S.dashboard.predictions.map(row => ({ d: row.date, a: row.actual, n: row.naive, m: row.model }))
                 : DEMO;
             if (S.win !== "full") d = d.slice(-S.win);
@@ -1007,13 +1045,31 @@
                 $("#chart-tag").textContent = "unavailable";
                 return;
             }
-            $("#chart-tag").textContent = S.dashboard ? "walk-forward results" : "demo series";
-            let W = 760, H = 320, m = { l: 46, r: 12, t: 10, b: 26 }, all = d.flatMap(x => [x.a, x.n, x.m]), lo = Math.min(...all), hi = Math.max(...all), p = (hi - lo) * .06 || 1, y0 = lo - p, y1 = hi + p,
+            $("#chart-tag").textContent = hasHorizonData
+                ? `${S.view === "wf" ? "Walk-forward" : "Fixed-split · seed mean"} artifacts`
+                : S.dashboard ? "walk-forward results" : "demo series";
+            const plottedSeries = hasHorizonData
+                ? [
+                    { key: "n", color: "var(--base)", width: 1.4, dashed: true },
+                    { key: "all", color: "var(--model)", width: 1.6 },
+                    { key: "ptf", color: "var(--cmp)", width: 1.6 },
+                ]
+                : [
+                    { key: "n", color: "var(--base)", width: 1.4, dashed: true },
+                    { key: "m", color: "var(--model)", width: 1.6 },
+                ];
+            $("#chart-legend").innerHTML = `<span><i style="background:var(--ink)"></i>Actual</span>`
+                + (hasHorizonData
+                    ? `<span><i style="background:var(--base)"></i>Repeat yesterday</span><span><i style="background:var(--model)"></i>All-4 fused</span><span><i style="background:var(--cmp)"></i>Price+Tech+Fund</span>`
+                    : `<span><i style="background:var(--model)"></i>Model</span><span><i style="background:var(--base)"></i>Repeat yesterday</span>`);
+            const all = d.flatMap(row => [row.a, ...plottedSeries.map(series => row[series.key])])
+                .filter(Number.isFinite);
+            let W = 760, H = 320, m = { l: 46, r: 12, t: 10, b: 26 }, lo = Math.min(...all), hi = Math.max(...all), p = (hi - lo) * .06 || 1, y0 = lo - p, y1 = hi + p,
                 X = i => m.l + i * (W - m.l - m.r) / (d.length - 1), Y = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b); let g = "";
             for (let k = 0; k <= 4; k++) { const v = y0 + (y1 - y0) * k / 4; g += `<line class="gl" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(0)}</text>` }
             let pm = ""; d.forEach((x, i) => { const mo = x.d.slice(0, 7); if (mo !== pm) { g += `<text x="${X(i)}" y="${H - 6}" text-anchor="start">${new Date(x.d).toLocaleString("en", { month: "short", timeZone: "UTC" })} ${x.d.slice(2, 4)}</text>`; pm = mo } });
-            const pl = (k, c, w, da) => `<polyline fill="none" style="stroke:${c}" stroke-width="${w}" ${da ? 'stroke-dasharray="5 4"' : ""} points="${d.map((x, i) => X(i) + "," + Y(x[k])).join(" ")}"/>`;
-            $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Actual close, model prediction and repeat yesterday">${g}${pl("n", "var(--base)", 1.4, 1)}${pl("m", "var(--model)", 1.6)}${pl("a", "var(--ink)", 2)}</svg>`
+            const line = (key, color, width, dashed) => `<polyline fill="none" style="stroke:${color}" stroke-width="${width}" ${dashed ? 'stroke-dasharray="5 4"' : ""} points="${d.map((row, i) => X(i) + "," + Y(row[key])).join(" ")}"/>`;
+            $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Actual and ${S.horizon}-day-ahead predicted closes">${g}${plottedSeries.map(series => line(series.key, series.color, series.width, series.dashed)).join("")}${line("a", "var(--ink)", 2)}</svg>`
         }
         function renderDv() {
             if (S.stock !== "UBL" && !S.dashboard) {
@@ -1071,7 +1127,7 @@
                 + `</tbody><tfoot><tr><td><i class="dot" style="background:var(--base)"></i>Repeat yesterday (no model)</td><td class="n">${f(nv.mape)}</td><td class="n">${f(nv.mape)}</td><td class="n">Rs ${f(nv.rmse, "")}</td><td class="n">n/a</td><td class="n">n/a</td></tr></tfoot>`
         }
         function renderAll() {
-            renderKpis(); renderChart(); renderWf(); renderTb();
+            renderHorizonControls(); renderKpis(); renderChart(); renderWf(); renderTb();
             if (S.dashboard) {
                 const rows = activeRows(), nv = activeBaseline(), gap = Math.min(...rows.map(row => row[5] - nv.rmse));
                 $("#honest-takeaway").innerHTML = `<b>Historical ${esc(S.stock)} backtest:</b> ${gap < 0 ? "At least one model beat" : "No model beat"} the repeat-yesterday RMSE baseline (best difference Rs ${gap.toFixed(2)}). Predictions are historical, not live.`;
@@ -1080,7 +1136,7 @@
             } else if (S.stock === "UBL") {
                 $("#honest-takeaway").innerHTML = '<b>Honest takeaway:</b> no input combination beat “repeat yesterday”. Price-only came closest, so this is the baseline to improve in FYP-II.';
                 $("#wf-legend").innerHTML = '<span><i style="background:var(--base)"></i>Learns from (sliding window)</span><span><i style="background:var(--model)"></i>Tested, one day ahead</span>';
-                $("#method").textContent = "Historical UBL research dashboard. The prediction chart is illustrative, not live; results are for research only and are not investment advice.";
+                $("#method").textContent = "Historical UBL research dashboard. Predictions are backtest results, not live forecasts; results are for research only and are not investment advice.";
             } else {
                 $("#honest-takeaway").innerHTML = `<b>${esc(S.stock)} evaluation:</b> ${esc(S.dashboardError || "Loading historical results…")}`;
                 $("#wf-legend").textContent = "Walk-forward fold data will appear when available.";
@@ -1092,10 +1148,112 @@
         }
         $("#inp").innerHTML = ["price", "tech", "fund", "news", "all"].map(k => `<button data-k="${k}">${CFG.find(r => r[0] === k)[2]}</button>`).join("");
         $("#win").innerHTML = [["full", "Full test"], [63, "Last 3 months"], [21, "Last month"]].map(([w, l]) => `<button class="chip" data-w="${w}">${l}</button>`).join("");
-        document.addEventListener("click", e => { const b = e.target.closest("button"); if (!b || b.disabled) return; if (b.dataset.k) S.inp = b.dataset.k; else if (b.dataset.v) S.view = b.dataset.v; else if (b.dataset.w) S.win = b.dataset.w === "full" ? "full" : +b.dataset.w; else if (b.id === "reset") { S.inp = "price"; S.view = "wf"; S.win = "full" } else return; renderAll() });
+        document.addEventListener("click", e => {
+            const b = e.target.closest("button");
+            if (!b || b.disabled) return;
+            if (b.dataset.horizon) {
+                loadHorizonData(Number(b.dataset.horizon));
+                return;
+            }
+            let reloadHorizon = false;
+            if (b.dataset.k) S.inp = b.dataset.k;
+            else if (b.dataset.v) {
+                S.view = b.dataset.v;
+                reloadHorizon = S.stock === "UBL";
+            } else if (b.dataset.w) S.win = b.dataset.w === "full" ? "full" : +b.dataset.w;
+            else if (b.id === "reset") {
+                S.inp = "price";
+                S.view = "wf";
+                S.win = "full";
+                S.horizon = 1;
+                reloadHorizon = S.stock === "UBL";
+            } else return;
+            renderAll();
+            if (reloadHorizon) loadHorizonData(S.horizon);
+        });
         /* ---------- extra sections: same endpoints as ubl-client.js, sample data when the API is unreachable ---------- */
         const API = (window.UBL_API_BASE || "http://127.0.0.1:8000").replace(/\/api\/?$/, "").replace(/\/$/, "") + "/api";
         async function get(p, q = {}) { const u = new URL(API + p); Object.entries(q).forEach(([k, v]) => v !== undefined && v !== null && v !== "" && u.searchParams.set(k, v)); const r = await fetch(u); const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || b.detail || r.statusText); return b }
+        async function getAllDatasetRows(datasetId, params = {}) {
+            const first = await get(`/datasets/${encodeURIComponent(datasetId)}`, {
+                ...params, page: 1, page_size: 100,
+            });
+            const pages = await Promise.all(
+                Array.from({ length: Math.max(0, first.total_pages - 1) }, (_, index) =>
+                    get(`/datasets/${encodeURIComponent(datasetId)}`, {
+                        ...params, page: index + 2, page_size: 100,
+                    })
+                )
+            );
+            return (first.rows || []).concat(...pages.map(page => page.rows || []));
+        }
+        function combineHorizonPredictions(rows) {
+            const byDate = new Map();
+            for (const row of rows) {
+                const modelKey = row.Model === "All-4 fused" ? "all"
+                    : row.Model === "Price+Tech+Fund" ? "ptf"
+                        : null;
+                if (!modelKey) continue;
+                const prediction = Number(row.pred);
+                if (!Number.isFinite(prediction)) continue;
+                const point = byDate.get(row.DATE) || {
+                    d: row.DATE, a: Number(row.actual), n: Number(row.prev_close),
+                    allTotal: 0, allCount: 0, ptfTotal: 0, ptfCount: 0,
+                };
+                point[`${modelKey}Total`] += prediction;
+                point[`${modelKey}Count`] += 1;
+                byDate.set(row.DATE, point);
+            }
+            return Array.from(byDate.values())
+                .map(point => ({
+                    d: point.d,
+                    a: point.a,
+                    n: point.n,
+                    all: point.allCount ? point.allTotal / point.allCount : null,
+                    ptf: point.ptfCount ? point.ptfTotal / point.ptfCount : null,
+                }))
+                .filter(point => [point.a, point.n, point.all, point.ptf].every(Number.isFinite))
+                .sort((left, right) => left.d.localeCompare(right.d));
+        }
+        async function loadHorizonData(horizon) {
+            if (![1, 5, 10].includes(horizon)) return;
+            if (S.stock !== "UBL" && horizon !== 1) return;
+            S.horizon = horizon;
+            const request = ++S.horizonRequest;
+            S.chartRows = null;
+            S.chartError = null;
+            S.chartLoading = S.stock === "UBL";
+            renderHorizonControls();
+            renderChart();
+            if (S.stock !== "UBL") return;
+            const datasetId = S.view === "wf"
+                ? "ubl-multihorizon-rolling-predictions"
+                : "ubl-multihorizon-single-split-predictions";
+            try {
+                const rows = await getAllDatasetRows(datasetId, {
+                    numeric_column: "h",
+                    min_value: horizon,
+                    max_value: horizon,
+                    sort_by: "DATE",
+                    sort_order: "asc",
+                });
+                if (request !== S.horizonRequest) return;
+                S.chartRows = combineHorizonPredictions(rows);
+                if (!S.chartRows.length) {
+                    throw new Error(`No predictions were found for the ${horizon}-day horizon.`);
+                }
+            } catch (error) {
+                if (request !== S.horizonRequest) return;
+                S.chartError = error instanceof Error ? error.message : String(error);
+                S.chartRows = [];
+            } finally {
+                if (request === S.horizonRequest) {
+                    S.chartLoading = false;
+                    renderHorizonControls();
+                    renderChart();
+                }
+            }
+        }
         async function load(fn, sample = []) { try { return { d: await fn(), live: true } } catch (e) { console.warn("Dashboard API request failed:", e); return { d: sample, live: false } } }
         const tg = (id, live, txt) => { $(id).innerHTML = live ? '<span class="tag live">live data</span>' : `<span class="tag">${txt || "sample data"}</span>` };
         const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -1152,7 +1310,18 @@
             renderAll();
         }
         async function loadCurrentStock() {
+            S.horizonRequest++;
+            S.chartRows = null;
+            S.chartError = null;
+            S.chartLoading = false;
+            if (S.stock !== "UBL") S.horizon = 1;
             await loadStockDashboard();
+            if (S.stock === "UBL") {
+                await loadHorizonData(S.horizon);
+            } else {
+                renderHorizonControls();
+                renderChart();
+            }
             renderHz();
             await Promise.all([loadMarket(), loadFund(), loadNews()]);
             await Promise.all([loadFind(), loadCatalog()]);
@@ -1166,7 +1335,7 @@
                 $("#fd").innerHTML = `<h4>Summary</h4><li>${esc(S.stock)} walk-forward period: ${esc(first)} to ${esc(last)}</li><li>${rows.length} model configurations compared</li><li>Best by folds beating the naive baseline: ${esc(b[1])} (${b[7]} of ${S.dashboard.walk_forward.iterations.length} folds)</li><li>${bestGap >= 0 ? "No model beat" : "At least one model beat"} the repeat-yesterday RMSE baseline (best difference Rs ${bestGap.toFixed(2)})</li><h4>Limitations</h4><li>Only one-day walk-forward predictions are available.</li><li>Multi-horizon forecasts and feature importance are not available.</li>${S.dashboard.missing_outputs.map(file => `<li>Missing output: ${esc(file)}</li>`).join("")}`;
                 return;
             }
-            const dmin = Math.min(...CFG.map(r => r[5] - NV.rmse)), b = CFG.find(r => r[0] === activeBest()), own = { summary: ["Test period: 13 Oct 2025 – 30 Jun 2026, next-day close", `${CFG.length} input combinations compared`, `Best features: ${b[1]} (${b[7]} of 9 months beat repeat yesterday)`, `None beat repeat yesterday on RMSE: closest is Rs ${dmin.toFixed(2)} worse`], limitations: ["Walk-forward results are a single run", "Feature importance has not been computed", "Multi-horizon results exist for price-only inputs only", "Price chart is a demo series until predictions are connected"] };
+            const dmin = Math.min(...CFG.map(r => r[5] - NV.rmse)), b = CFG.find(r => r[0] === activeBest()), own = { summary: ["Test period: 13 Oct 2025 – 30 Jun 2026, next-day close", `${CFG.length} input combinations compared`, `Best features: ${b[1]} (${b[7]} of 9 months beat repeat yesterday)`, `None beat repeat yesterday on RMSE: closest is Rs ${dmin.toFixed(2)} worse`], limitations: ["Walk-forward results are a single run", "Feature importance has not been computed", "Multi-horizon CSVs cover All-4 fused and Price+Tech+Fund configurations", "Prediction charts show historical artifacts when the API is available"] };
             const s = await load(() => get("/findings"), own); tg("#fdt", s.live, "built from the experiment table"); const d = s.d, L = (t, a) => Array.isArray(a) && a.length ? `<h4>${t}</h4>${a.map(x => `<li>${esc(typeof x === "string" ? x : x.text || x.title || JSON.stringify(x))}</li>`).join("")}` : "";
             $("#fd").innerHTML = L("Summary", d.summary) + L("Observations", d.observations) + L("Limitations", d.limitations) || "<li>No findings returned.</li>"
         }

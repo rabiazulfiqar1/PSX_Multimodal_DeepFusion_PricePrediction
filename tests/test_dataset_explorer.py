@@ -67,6 +67,46 @@ def test_dataset_csv_exports_all_filtered_rows_in_sort_order(sample_dataset):
     assert len(exported) == 2
 
 
+def test_multihorizon_artifacts_are_exposed_as_datasets_and_downloads(monkeypatch, tmp_path):
+    artifacts = {
+        "ubl-multihorizon-rolling-predictions": (
+            "mh_rolling_wf_predictions.csv",
+            "h,DATE,pred\n1,2025-10-13,374.5\n",
+        ),
+        "ubl-multihorizon-rolling-summary": (
+            "mh_rolling_wf_table.csv",
+            "h,Model,MAE\n1,All-4 fused,8.2\n",
+        ),
+        "ubl-multihorizon-single-split-predictions": (
+            "mh_single_split_predictions.csv",
+            "h,DATE,pred\n1,2025-10-13,374.6\n",
+        ),
+        "ubl-multihorizon-single-split-summary": (
+            "mh_single_split_table.csv",
+            "h,Model,MAE\n1,All-4 fused,8.8\n",
+        ),
+    }
+    for filename, content in artifacts.values():
+        (tmp_path / filename).write_text(content, encoding="utf-8")
+    monkeypatch.setattr(ubl_data, "MULTIHORIZON_ARTIFACT_DIR", tmp_path)
+    ubl_data._dataset_frame.cache_clear()
+
+    try:
+        datasets = ubl_data.list_datasets()
+        available = {dataset["id"]: dataset for dataset in datasets}
+
+        assert set(artifacts).issubset(available)
+        assert all(available[dataset_id]["ticker"] == "UBL" for dataset_id in artifacts)
+        assert all(available[dataset_id]["source"] == str(tmp_path) for dataset_id in artifacts)
+        for dataset_id in artifacts:
+            page = ubl_data.get_dataset_page(dataset_id)
+            csv_content = ubl_data.get_dataset_csv(dataset_id)
+            assert page["row_count"] == 1
+            assert len(pd.read_csv(io.StringIO(csv_content))) == 1
+    finally:
+        ubl_data._dataset_frame.cache_clear()
+
+
 def test_dataset_page_rejects_reversed_numeric_range(sample_dataset):
     with pytest.raises(ValueError, match="Minimum value"):
         ubl_data.get_dataset_page(

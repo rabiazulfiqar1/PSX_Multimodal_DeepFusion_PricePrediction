@@ -13,6 +13,9 @@ import pandas as pd
 KAGGLE_DATASET = "raheenz/ubl-news-price"
 DATA_DIR = Path(os.environ.get("UBL_DATA_DIR", "data/raw"))
 ARTIFACT_ROOT = Path(os.environ.get("PSX_ARTIFACT_ROOT", "data/artifacts"))
+MULTIHORIZON_ARTIFACT_DIR = Path(
+    os.environ.get("PSX_MULTIHORIZON_ARTIFACT_DIR", str(ARTIFACT_ROOT / "multihorizon"))
+)
 STOCK_ARTIFACT_DIRS = {
     "UBL": Path(os.environ.get("UBL_ARTIFACT_DIR", str(ARTIFACT_ROOT / "UBL"))),
     "MARI": Path(os.environ.get("MARI_ARTIFACT_DIR", str(ARTIFACT_ROOT / "MARI"))),
@@ -323,6 +326,26 @@ DATASET_FILES = {
     "mebl-walk-forward-raw": ("MEBL walk-forward raw metrics", "stock_artifact", "wf_raw"),
     "mebl-walk-forward-folds": ("MEBL walk-forward fold metrics", "stock_artifact", "wf_folds"),
     "mebl-walk-forward-summary": ("MEBL walk-forward summary", "stock_artifact", "wf_table"),
+    "ubl-multihorizon-rolling-predictions": (
+        "UBL multihorizon rolling walk-forward predictions",
+        "multihorizon_artifact",
+        "mh_rolling_wf_predictions.csv",
+    ),
+    "ubl-multihorizon-rolling-summary": (
+        "UBL multihorizon rolling walk-forward summary",
+        "multihorizon_artifact",
+        "mh_rolling_wf_table.csv",
+    ),
+    "ubl-multihorizon-single-split-predictions": (
+        "UBL multihorizon single-split predictions",
+        "multihorizon_artifact",
+        "mh_single_split_predictions.csv",
+    ),
+    "ubl-multihorizon-single-split-summary": (
+        "UBL multihorizon single-split summary",
+        "multihorizon_artifact",
+        "mh_single_split_table.csv",
+    ),
 }
 
 
@@ -333,6 +356,11 @@ def _dataset_frame(dataset_id: str) -> pd.DataFrame:
     _, kind, key = DATASET_FILES[dataset_id]
     if kind == "raw":
         return load_raw(key)
+    if kind == "multihorizon_artifact":
+        path = MULTIHORIZON_ARTIFACT_DIR / key
+        if not path.exists():
+            raise FileNotFoundError(f"Missing {path}. Add the multihorizon artifact file to continue.")
+        return _read(path)
     if kind == "stock_artifact_price":
         ticker = dataset_id.partition("-")[0].upper()
         return pd.DataFrame(get_price(stock=ticker))
@@ -403,6 +431,7 @@ def list_datasets() -> list[dict]:
                 DATA_DIR if kind == "raw"
                 else STOCK_ARTIFACT_DIRS["MARI"] if kind == "mari_artifact"
                 else STOCK_ARTIFACT_DIRS["MEBL"] if kind == "stock_artifact" and dataset_id.startswith("mebl-")
+                else MULTIHORIZON_ARTIFACT_DIR if kind == "multihorizon_artifact"
                 else DATA_DIR if kind == "stock_technical" and dataset_id.startswith("mari-")
                 else STOCK_ARTIFACT_DIRS["MEBL"] if kind in {"stock_artifact_price", "stock_technical"}
                 else ARTIFACT_DIR
